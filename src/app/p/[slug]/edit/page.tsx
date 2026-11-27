@@ -1,0 +1,50 @@
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { updateProviderProfile } from "@/app/actions";
+import { findProviderBySlug, isProviderMember } from "@/lib/providers";
+import { requireUser } from "@/lib/session";
+
+export default function EditProviderPage(props: PageProps<"/p/[slug]/edit">) {
+  return (
+    <Suspense fallback={<p className="text-muted">Đang tải…</p>}>
+      <EditForm {...props} />
+    </Suspense>
+  );
+}
+
+async function EditForm({ params }: PageProps<"/p/[slug]/edit">) {
+  const { slug } = await params;
+  const user = await requireUser(`/p/${slug}/edit`);
+  const provider = await findProviderBySlug(slug);
+  if (!provider) notFound();
+  if (!(await isProviderMember(provider.id, user.id))) redirect(`/p/${slug}`);
+
+  return (
+    <form action={updateProviderProfile} className="space-y-4">
+      <h1 className="text-2xl font-bold">Sửa thông tin: {provider.name}</h1>
+      <input type="hidden" name="slug" value={provider.slug} />
+      <label className="block space-y-1">
+        <span className="font-medium">Dịch vụ cung cấp</span>
+        <textarea name="servicesText" rows={5} className="input" defaultValue={provider.servicesText ?? ""} placeholder="Liệt kê hoặc mô tả các dịch vụ" />
+      </label>
+      <label className="block space-y-1">
+        <span className="font-medium">Giới thiệu</span>
+        <textarea name="description" rows={3} className="input" defaultValue={provider.description ?? ""} />
+      </label>
+      <label className="block space-y-1">
+        <span className="font-medium">Khu vực phục vụ (mỗi dòng một nơi)</span>
+        <textarea name="areas" rows={3} className="input" defaultValue={provider.areas.join("\n")} />
+      </label>
+      <label className="block space-y-1">
+        <span className="font-medium">Website</span>
+        <input name="website" className="input" defaultValue={provider.website ?? ""} />
+      </label>
+      <label className="block space-y-1">
+        <span className="font-medium">Liên hệ (Zalo, hotline…)</span>
+        <input name="contact" className="input" defaultValue={provider.contact ?? ""} />
+      </label>
+      <p className="text-sm text-muted">Doanh nghiệp không thể sửa hoặc xóa review của người dùng, nhưng có thể trả lời chính thức trong từng review.</p>
+      <button className="btn">Lưu</button>
+    </form>
+  );
+}

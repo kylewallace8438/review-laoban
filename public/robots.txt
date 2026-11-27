@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin
+Disallow: /account
+Disallow: /api/
+Disallow: /write
+Disallow: /claim/
+Disallow: /sign-in
