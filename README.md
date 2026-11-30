@@ -8,8 +8,9 @@ Built to run on Cloudflare's free tier plus one ~$5/month VPS.
 |---|---|
 | App | Next.js 16 (App Router, server actions), one codebase for pages + API |
 | Database | PostgreSQL 17 + Drizzle ORM; search uses `unaccent` + `pg_trgm` (no search server) |
-| Sign-in | Better Auth with Google, Facebook and Zalo only (no passwords, no SMS) |
+| Sign-in | Better Auth: email + password (verified by email link), Google, Facebook, Zalo. No SMS |
 | Photos | Cloudflare R2 (resized to WebP with `sharp` on upload) |
+| Email | Resend free tier (prints to the server log in development) |
 | Bot check | Cloudflare Turnstile |
 | Hosting | Docker Compose on one VPS, exposed through Cloudflare Tunnel |
 
@@ -19,7 +20,7 @@ Built to run on Cloudflare's free tier plus one ~$5/month VPS.
 - **Providers**: pages are created by users while writing a review (`unclaimed`) or claimed by the business; rating, recommend % and most-mentioned tags are shown at the top
 - **Verified accounts**: claim → admin checks proof by hand → ✓ badge, profile editing, and "official reply" label on comments. Businesses can't edit or delete reviews.
 - **Search**: providers and reviews, accent-insensitive ("nap gas dieu hoa" finds "nạp gas điều hòa"), typo-tolerant provider autocomplete, verified-only filter
-- **Linked accounts**: users can link Google, Facebook and Zalo to one account from `/account`
+- **Accounts**: email sign-up with verification link, password reset, and linking Google, Facebook and Zalo to one account from `/account`. Google/Facebook users can add a password from `/account` too
 - **Moderation** (`/admin`): approve or reject claims, hide reported reviews and comments, merge duplicate provider pages
 
 ## Local development
@@ -35,7 +36,9 @@ npm run db:seed               # starter categories and pro/con tags
 npm run dev                   # http://localhost:3000
 ```
 
-Set at least one sign-in provider in `.env` (see the comments there for redirect URLs). After signing in once, make yourself an admin:
+Email sign-up works out of the box: without `RESEND_API_KEY`, verification and password-reset emails are printed to the dev server log, so copy the link from there. Google, Facebook and Zalo are enabled once their keys are in `.env` (see the comments there for redirect URLs).
+
+After signing in once, make yourself an admin:
 
 ```bash
 npm run make-admin -- you@example.com
@@ -54,7 +57,20 @@ npm run db:migrate
 
 Search triggers and helper functions live in `drizzle/0001_search.sql`.
 
+## Testing
+
+| Command | What it runs | Needs |
+|---|---|---|
+| `npm run test:unit` | Helpers, Zalo provider, email routing (network mocked) | nothing |
+| `npm run test:db` | Search SQL, rating stats, server actions against real Postgres | `npm run db:up` |
+| `npm test` | Both of the above | `npm run db:up` |
+| `npm run test:e2e` | Playwright in a real browser: sign-up → email verification → sign-in, password reset, writing and searching reviews | `npm run db:up`, once: `npx playwright install chromium` |
+
+Tests never touch your development data: database tests use `<db>_test`, end-to-end tests rebuild `<db>_e2e` on every run, send no real email, and read the links from the test server's log (`.e2e/server.log`). CI runs all three on every push to `main`, before the Docker image is built.
+
 ## Sign-in providers
+
+Email + password needs no setup for development. For production, create a free [Resend](https://resend.com) account, verify your domain, and set `RESEND_API_KEY` and `EMAIL_FROM`. Accounts must click the verification link before they can sign in.
 
 | Provider | Where to register | Callback URL |
 |---|---|---|
@@ -93,6 +109,8 @@ Add a nightly cron job on the VPS that runs `pg_dump` and uploads the file to an
 src/app/            pages, server actions (actions.ts), API routes
 src/components/     shared UI
 src/db/             Drizzle schema and client
+tests/db/           database tests (Vitest)
+tests/e2e/          end-to-end tests (Playwright)
 src/lib/            auth, Zalo provider, R2 uploads, queries, helpers
 drizzle/            SQL migrations
 scripts/            migrate, seed, make-admin (plain Node, also run in the container)

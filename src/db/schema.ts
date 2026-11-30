@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   customType,
   index,
@@ -12,12 +13,16 @@ import {
   text,
   timestamp,
   uniqueIndex,
-  uuid,
 } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({
   dataType: () => "tsvector",
 });
+
+// Every table uses bigint identity keys. IDs never appear in URLs: providers and
+// reviews are addressed by slug.
+const id = () => bigint("id", { mode: "number" }).primaryKey().generatedByDefaultAsIdentity();
+const ref = (name: string) => bigint(name, { mode: "number" });
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -33,7 +38,7 @@ const updatedAt = () =>
 export const userRole = pgEnum("user_role", ["user", "mod", "admin"]);
 
 export const user = pgTable("user", {
-  id: text("id").primaryKey(),
+  id: id(),
   name: text("name").notNull(),
   // Zalo does not share email, so Zalo-only users get a placeholder `<id>@zalo.invalid`.
   email: text("email").notNull().unique(),
@@ -47,12 +52,12 @@ export const user = pgTable("user", {
 export const session = pgTable(
   "session",
   {
-    id: text("id").primaryKey(),
+    id: id(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     token: text("token").notNull().unique(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
@@ -64,10 +69,10 @@ export const session = pgTable(
 export const account = pgTable(
   "account",
   {
-    id: text("id").primaryKey(),
+    id: id(),
     accountId: text("account_id").notNull(),
     providerId: text("provider_id").notNull(),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     accessToken: text("access_token"),
@@ -87,7 +92,7 @@ export const account = pgTable(
 );
 
 export const verification = pgTable("verification", {
-  id: text("id").primaryKey(),
+  id: id(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -100,10 +105,10 @@ export const verification = pgTable("verification", {
 // ---------------------------------------------------------------------------
 
 export const categories = pgTable("categories", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: id(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
-  parentId: uuid("parent_id"),
+  parentId: ref("parent_id"),
 });
 
 export const providerStatus = pgEnum("provider_status", ["unclaimed", "pending", "verified"]);
@@ -111,8 +116,9 @@ export const providerStatus = pgEnum("provider_status", ["unclaimed", "pending",
 export const providers = pgTable(
   "providers",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
+    id: id(),
     name: text("name").notNull(),
+    // URL is /p/<slug>, e.g. "dien-lanh-hung-phat" (clashes get -2, -3 …).
     slug: text("slug").notNull().unique(),
     status: providerStatus("status").notNull().default("unclaimed"),
     description: text("description"),
@@ -122,8 +128,8 @@ export const providers = pgTable(
     contact: text("contact"),
     areas: text("areas").array().notNull().default(sql`'{}'::text[]`),
     logoKey: text("logo_key"),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    mergedIntoId: uuid("merged_into_id"),
+    createdBy: ref("created_by").references(() => user.id, { onDelete: "set null" }),
+    mergedIntoId: ref("merged_into_id"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     // Cached aggregates, kept in sync by src/lib/providers.ts#refreshProviderStats.
     reviewCount: integer("review_count").notNull().default(0),
@@ -143,10 +149,10 @@ export const providers = pgTable(
 export const providerCategories = pgTable(
   "provider_categories",
   {
-    providerId: uuid("provider_id")
+    providerId: ref("provider_id")
       .notNull()
       .references(() => providers.id, { onDelete: "cascade" }),
-    categoryId: uuid("category_id")
+    categoryId: ref("category_id")
       .notNull()
       .references(() => categories.id, { onDelete: "cascade" }),
   },
@@ -158,10 +164,10 @@ export const memberRole = pgEnum("member_role", ["owner", "staff"]);
 export const providerMembers = pgTable(
   "provider_members",
   {
-    providerId: uuid("provider_id")
+    providerId: ref("provider_id")
       .notNull()
       .references(() => providers.id, { onDelete: "cascade" }),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     role: memberRole("role").notNull().default("owner"),
@@ -176,11 +182,11 @@ export const claimStatus = pgEnum("claim_status", ["pending", "approved", "rejec
 export const claimRequests = pgTable(
   "claim_requests",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    providerId: uuid("provider_id")
+    id: id(),
+    providerId: ref("provider_id")
       .notNull()
       .references(() => providers.id, { onDelete: "cascade" }),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     method: claimMethod("method").notNull(),
@@ -189,7 +195,7 @@ export const claimRequests = pgTable(
     // Private R2 object key for an uploaded document, never served publicly.
     evidenceKey: text("evidence_key"),
     status: claimStatus("status").notNull().default("pending"),
-    reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+    reviewedBy: ref("reviewed_by").references(() => user.id, { onDelete: "set null" }),
     note: text("note"),
     createdAt: createdAt(),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -204,14 +210,17 @@ export const claimRequests = pgTable(
 export const posts = pgTable(
   "posts",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    providerId: uuid("provider_id")
+    id: id(),
+    providerId: ref("provider_id")
       .notNull()
       .references(() => providers.id, { onDelete: "cascade" }),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    // URL is /p/<provider slug>/<review slug>. Unique site-wide so a review keeps
+    // its link when its provider is renamed or merged.
+    slug: text("slug").notNull().unique(),
     body: text("body").notNull().default(""),
     pros: text("pros").array().notNull().default(sql`'{}'::text[]`),
     cons: text("cons").array().notNull().default(sql`'{}'::text[]`),
@@ -238,9 +247,9 @@ export const tagKind = pgEnum("tag_kind", ["pro", "con"]);
 export const tags = pgTable(
   "tags",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
+    id: id(),
     // Null means the tag applies to every category.
-    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    categoryId: ref("category_id").references(() => categories.id, { onDelete: "cascade" }),
     kind: tagKind("kind").notNull(),
     label: text("label").notNull(),
   },
@@ -250,10 +259,10 @@ export const tags = pgTable(
 export const postTags = pgTable(
   "post_tags",
   {
-    postId: uuid("post_id")
+    postId: ref("post_id")
       .notNull()
       .references(() => posts.id, { onDelete: "cascade" }),
-    tagId: uuid("tag_id")
+    tagId: ref("tag_id")
       .notNull()
       .references(() => tags.id, { onDelete: "cascade" }),
   },
@@ -263,8 +272,8 @@ export const postTags = pgTable(
 export const postImages = pgTable(
   "post_images",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    postId: uuid("post_id")
+    id: id(),
+    postId: ref("post_id")
       .notNull()
       .references(() => posts.id, { onDelete: "cascade" }),
     r2Key: text("r2_key").notNull(),
@@ -278,14 +287,14 @@ export const postImages = pgTable(
 export const comments = pgTable(
   "comments",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    postId: uuid("post_id")
+    id: id(),
+    postId: ref("post_id")
       .notNull()
       .references(() => posts.id, { onDelete: "cascade" }),
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    parentId: uuid("parent_id"),
+    parentId: ref("parent_id"),
     body: text("body").notNull(),
     // Set when the author is a member of the reviewed provider.
     isOfficial: boolean("is_official").notNull().default(false),
@@ -300,11 +309,11 @@ export const voteTarget = pgEnum("vote_target", ["post", "comment"]);
 export const votes = pgTable(
   "votes",
   {
-    userId: text("user_id")
+    userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     targetType: voteTarget("target_type").notNull(),
-    targetId: uuid("target_id").notNull(),
+    targetId: ref("target_id").notNull(),
     value: smallint("value").notNull().default(1),
     createdAt: createdAt(),
   },
@@ -317,12 +326,12 @@ export const reportStatus = pgEnum("report_status", ["open", "resolved", "dismis
 export const reports = pgTable(
   "reports",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    reporterId: text("reporter_id")
+    id: id(),
+    reporterId: ref("reporter_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     targetType: reportTarget("target_type").notNull(),
-    targetId: uuid("target_id").notNull(),
+    targetId: ref("target_id").notNull(),
     reason: text("reason").notNull(),
     status: reportStatus("status").notNull().default("open"),
     createdAt: createdAt(),

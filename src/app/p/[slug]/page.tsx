@@ -111,7 +111,7 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
         {reviews.length === 0 ? (
           <p className="text-muted">Chưa có review nào.</p>
         ) : (
-          reviews.map((r) => <ReviewCard key={r.id} review={r} />)
+          reviews.map((r) => <ReviewCard key={r.id} review={r} showProvider={false} />)
         )}
       </section>
     </div>

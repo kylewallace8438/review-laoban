@@ -6,10 +6,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { lines } from "@/lib/format";
+import { reviewPath } from "@/lib/paths";
 import { findProviderBySlug, isProviderMember, refreshProviderStats } from "@/lib/providers";
 import { MAX_IMAGE_BYTES, MAX_IMAGES_PER_POST, uploadReviewImage, uploadsEnabled } from "@/lib/r2";
 import { requireStaff, requireUser } from "@/lib/session";
-import { slugify } from "@/lib/slug";
+import { insertWithSlug } from "@/lib/slugs";
 import { verifyTurnstile } from "@/lib/turnstile";
 
 const { posts, providers, postImages, postTags, comments, votes, reports, claimRequests, providerMembers, providerCategories } =
@@ -18,6 +19,18 @@ const { posts, providers, postImages, postTags, comments, votes, reports, claimR
 const MAX_REVIEWS_PER_DAY = 5;
 
 export type FormState = { error?: string };
+
+/** Reads a positive integer id from a form field; null when missing or malformed. */
+function formId(formData: FormData, key: string) {
+  const n = Number(formData.get(key));
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Same-site path to return to after sign-in, sent by forms as `back`. */
+function formBack(formData: FormData) {
+  const back = String(formData.get("back") ?? "/");
+  return back.startsWith("/") && !back.startsWith("//") ? back : "/";
+}
 
 // ---------------------------------------------------------------------------
 // Reviews
@@ -40,7 +53,11 @@ export async function createReview(_prev: FormState, formData: FormData): Promis
 
   const pros = lines(formData.get("pros"));
   const cons = lines(formData.get("cons"));
-  const tagIds = formData.getAll("tagIds").map(String).slice(0, 10);
+  const tagIds = formData
+    .getAll("tagIds")
+    .map(Number)
+    .filter((n) => Number.isSafeInteger(n) && n > 0)
+    .slice(0, 10);
   const images = formData
     .getAll("images")
     .filter((f): f is File => f instanceof File && f.size > 0)
@@ -57,40 +74,48 @@ export async function createReview(_prev: FormState, formData: FormData): Promis
   if (todayCount >= MAX_REVIEWS_PER_DAY) return { error: "Bạn đã đăng quá nhiều review hôm nay." };
 
   // Resolve the provider, creating an unclaimed page when it doesn't exist yet.
-  let providerId = String(formData.get("providerId") ?? "");
-  if (providerId) {
-    const [p] = await db.select({ id: providers.id }).from(providers).where(eq(providers.id, providerId));
+  const pickedId = formId(formData, "providerId");
+  let provider: { id: number; slug: string };
+  if (pickedId) {
+    const [p] = await db.select({ id: providers.id, slug: providers.slug }).from(providers).where(eq(providers.id, pickedId));
     if (!p) return { error: "Không tìm thấy nhà cung cấp." };
-    if (await isProviderMember(providerId, user.id)) {
+    if (await isProviderMember(p.id, user.id)) {
       return { error: "Bạn không thể review dịch vụ của chính mình." };
     }
+    provider = p;
   } else {
-    const name = String(formData.get("newProviderName") ?? "").trim();
+    const name = String(formData.get("newProviderName") ?? "").trim().slice(0, 120);
     if (name.length < 2) return { error: "Hãy nhập tên dịch vụ / nhà cung cấp." };
-    const categoryId = String(formData.get("categoryId") ?? "");
-    const [created] = await db
-      .insert(providers)
-      .values({ name: name.slice(0, 120), slug: slugify(name), createdBy: user.id })
-      .returning({ id: providers.id });
-    providerId = created.id;
+    const categoryId = formId(formData, "categoryId");
+    provider = await insertWithSlug(providers, name, async (slug) => {
+      const [created] = await db
+        .insert(providers)
+        .values({ name, slug, createdBy: user.id })
+        .returning({ id: providers.id, slug: providers.slug });
+      return created;
+    });
     if (categoryId) {
-      await db.insert(providerCategories).values({ providerId, categoryId }).onConflictDoNothing();
+      await db.insert(providerCategories).values({ providerId: provider.id, categoryId }).onConflictDoNothing();
     }
   }
 
-  const [post] = await db
-    .insert(posts)
-    .values({
-      providerId,
-      userId: user.id,
-      title: parsed.data.title,
-      body: parsed.data.body,
-      rating: parsed.data.rating,
-      recommend: parsed.data.recommend === "yes",
-      pros,
-      cons,
-    })
-    .returning({ id: posts.id });
+  const post = await insertWithSlug(posts, parsed.data.title, async (slug) => {
+    const [created] = await db
+      .insert(posts)
+      .values({
+        providerId: provider.id,
+        userId: user.id,
+        title: parsed.data.title,
+        slug,
+        body: parsed.data.body,
+        rating: parsed.data.rating,
+        recommend: parsed.data.recommend === "yes",
+        pros,
+        cons,
+      })
+      .returning({ id: posts.id, slug: posts.slug });
+    return created;
+  });
 
   if (tagIds.length > 0) {
     await db
@@ -104,9 +129,9 @@ export async function createReview(_prev: FormState, formData: FormData): Promis
     await db.insert(postImages).values({ postId: post.id, r2Key: img.key, width: img.width, height: img.height, position: i });
   }
 
-  await refreshProviderStats(providerId);
+  await refreshProviderStats(provider.id);
   revalidatePath("/", "layout");
-  redirect(`/reviews/${post.id}`);
+  redirect(reviewPath(provider.slug, post.slug));
 }
 
 // ---------------------------------------------------------------------------
@@ -114,11 +139,11 @@ export async function createReview(_prev: FormState, formData: FormData): Promis
 // ---------------------------------------------------------------------------
 
 export async function addComment(formData: FormData) {
-  const postId = String(formData.get("postId"));
-  const user = await requireUser(`/reviews/${postId}`);
+  const user = await requireUser(formBack(formData));
+  const postId = formId(formData, "postId");
   const body = String(formData.get("body") ?? "").trim().slice(0, 3000);
-  if (!body) return;
-  const parentId = String(formData.get("parentId") ?? "") || null;
+  if (!postId || !body) return;
+  const parentId = formId(formData, "parentId");
 
   const [post] = await db.select({ providerId: posts.providerId }).from(posts).where(eq(posts.id, postId));
   if (!post) return;
@@ -130,8 +155,9 @@ export async function addComment(formData: FormData) {
 }
 
 export async function toggleHelpful(formData: FormData) {
-  const postId = String(formData.get("postId"));
-  const user = await requireUser(`/reviews/${postId}`);
+  const user = await requireUser(formBack(formData));
+  const postId = formId(formData, "postId");
+  if (!postId) return;
   const key = and(eq(votes.userId, user.id), eq(votes.targetType, "post"), eq(votes.targetId, postId));
 
   const removed = await db.delete(votes).where(key).returning();
@@ -147,9 +173,10 @@ export async function toggleHelpful(formData: FormData) {
 
 export async function reportContent(formData: FormData) {
   const targetType = z.enum(["post", "comment", "provider"]).parse(formData.get("targetType"));
-  const targetId = String(formData.get("targetId"));
-  const back = String(formData.get("back") ?? "/");
+  const back = formBack(formData);
   const user = await requireUser(back);
+  const targetId = formId(formData, "targetId");
+  if (!targetId) redirect(back);
   const reason = String(formData.get("reason") ?? "").trim().slice(0, 500) || "Không rõ lý do";
   await db.insert(reports).values({ reporterId: user.id, targetType, targetId, reason });
   redirect(`${back}?reported=1`);
@@ -203,7 +230,8 @@ export async function updateProviderProfile(formData: FormData) {
 
 export async function reviewClaim(formData: FormData) {
   const admin = await requireStaff();
-  const claimId = String(formData.get("claimId"));
+  const claimId = formId(formData, "claimId");
+  if (!claimId) return;
   const approve = formData.get("decision") === "approve";
   const note = String(formData.get("note") ?? "").trim() || null;
 
@@ -260,7 +288,8 @@ export async function mergeProviders(formData: FormData) {
 
 export async function resolveReport(formData: FormData) {
   await requireStaff();
-  const reportId = String(formData.get("reportId"));
+  const reportId = formId(formData, "reportId");
+  if (!reportId) return;
   const hide = formData.get("decision") === "hide";
 
   const [report] = await db

@@ -1,34 +1,41 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { addComment, reportContent, toggleHelpful } from "@/app/actions";
 import { db, schema } from "@/db";
 import { formatDate, stars } from "@/lib/format";
+import { providerPath, reviewPath } from "@/lib/paths";
 import { imageUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 
 const { posts, providers, user, comments, postImages, votes } = schema;
 
-async function getReview(id: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+// Review slugs are unique site-wide, so the review is found by its own slug. The
+// provider part of the URL is only checked afterwards and redirected when stale
+// (provider renamed, or the review moved by a merge).
+async function getReview(reviewSlug: string) {
   const [row] = await db
     .select({ post: posts, provider: providers, authorName: user.name, authorImage: user.image })
     .from(posts)
     .innerJoin(providers, eq(providers.id, posts.providerId))
     .innerJoin(user, eq(user.id, posts.userId))
-    .where(and(eq(posts.id, id), eq(posts.hidden, false)));
+    .where(and(eq(posts.slug, reviewSlug), eq(posts.hidden, false)));
   return row ?? null;
 }
 
-export async function generateMetadata({ params }: PageProps<"/reviews/[id]">): Promise<Metadata> {
-  const review = await getReview((await params).id);
+export async function generateMetadata({ params }: PageProps<"/p/[slug]/[review]">): Promise<Metadata> {
+  const review = await getReview((await params).review);
   if (!review) return {};
-  return { title: `${review.post.title} · ${review.provider.name}`, description: review.post.body.slice(0, 160) };
+  return {
+    title: `${review.post.title} · ${review.provider.name}`,
+    description: review.post.body.slice(0, 160),
+    alternates: { canonical: reviewPath(review.provider.slug, review.post.slug) },
+  };
 }
 
-export default function ReviewPage(props: PageProps<"/reviews/[id]">) {
+export default function ReviewPage(props: PageProps<"/p/[slug]/[review]">) {
   return (
     <Suspense fallback={<p className="text-muted">Đang tải…</p>}>
       <ReviewContent {...props} />
@@ -36,12 +43,14 @@ export default function ReviewPage(props: PageProps<"/reviews/[id]">) {
   );
 }
 
-async function ReviewContent({ params, searchParams }: PageProps<"/reviews/[id]">) {
-  const { id } = await params;
+async function ReviewContent({ params, searchParams }: PageProps<"/p/[slug]/[review]">) {
+  const { slug, review: reviewSlug } = await params;
   const query = await searchParams;
-  const review = await getReview(id);
+  const review = await getReview(reviewSlug);
   if (!review) notFound();
   const { post, provider } = review;
+  if (provider.slug !== slug) permanentRedirect(reviewPath(provider.slug, post.slug));
+  const id = post.id;
 
   const [images, thread, session] = await Promise.all([
     db.select().from(postImages).where(eq(postImages.postId, id)).orderBy(asc(postImages.position)),
@@ -62,16 +71,16 @@ async function ReviewContent({ params, searchParams }: PageProps<"/reviews/[id]"
       ).length > 0
     : false;
 
-  const back = `/reviews/${id}`;
+  const back = reviewPath(provider.slug, post.slug);
   const topLevel = thread.filter((t) => !t.c.parentId);
-  const replies = (parentId: string) => thread.filter((t) => t.c.parentId === parentId);
+  const replies = (parentId: number) => thread.filter((t) => t.c.parentId === parentId);
 
   return (
     <article className="space-y-6">
       {query.reported && <p className="rounded-lg bg-card p-3 text-sm">Cảm ơn bạn đã báo cáo. Quản trị viên sẽ xem xét.</p>}
 
       <header className="space-y-1">
-        <Link href={`/p/${provider.slug}`} className="font-semibold text-accent">
+        <Link href={providerPath(provider.slug)} className="font-semibold text-accent">
           {provider.name} {provider.status === "verified" && "✓"}
         </Link>
         <h1 className="text-2xl font-bold">{post.title}</h1>
@@ -108,6 +117,7 @@ async function ReviewContent({ params, searchParams }: PageProps<"/reviews/[id]"
       <div className="flex flex-wrap gap-2">
         <form action={toggleHelpful}>
           <input type="hidden" name="postId" value={id} />
+          <input type="hidden" name="back" value={back} />
           <button className="btn-ghost text-sm">{voted ? "👍 Đã thấy hữu ích" : "👍 Hữu ích"} ({post.helpfulCount})</button>
         </form>
         <details className="text-sm">
@@ -131,12 +141,12 @@ async function ReviewContent({ params, searchParams }: PageProps<"/reviews/[id]"
               {replies(c.id).map((r) => (
                 <Comment key={r.c.id} authorName={r.authorName} isOfficial={r.c.isOfficial} body={r.c.body} createdAt={r.c.createdAt} />
               ))}
-              {session && <CommentForm postId={id} parentId={c.id} placeholder="Trả lời…" />}
+              {session && <CommentForm postId={id} parentId={c.id} back={back} placeholder="Trả lời…" />}
             </div>
           </div>
         ))}
         {session ? (
-          <CommentForm postId={id} placeholder="Viết bình luận…" />
+          <CommentForm postId={id} back={back} placeholder="Viết bình luận…" />
         ) : (
           <Link href={`/sign-in?next=${encodeURIComponent(back)}`} className="text-sm underline">
             Đăng nhập để bình luận
@@ -159,10 +169,11 @@ function Comment({ authorName, isOfficial, body, createdAt }: { authorName: stri
   );
 }
 
-function CommentForm({ postId, parentId, placeholder }: { postId: string; parentId?: string; placeholder: string }) {
+function CommentForm({ postId, parentId, back, placeholder }: { postId: number; parentId?: number; back: string; placeholder: string }) {
   return (
     <form action={addComment} className="flex gap-2">
       <input type="hidden" name="postId" value={postId} />
+      <input type="hidden" name="back" value={back} />
       {parentId && <input type="hidden" name="parentId" value={parentId} />}
       <input name="body" required placeholder={placeholder} className="input text-sm" />
       <button className="btn-ghost text-sm">Gửi</button>

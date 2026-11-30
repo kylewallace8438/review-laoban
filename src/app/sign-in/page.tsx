@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { EmailSignInForm } from "@/components/email-auth";
 import { SignInButtons } from "@/components/provider-buttons";
 import { enabledProviders } from "@/lib/auth";
+import { safeNext } from "@/lib/safe-next";
 import { getSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Đăng nhập" };
@@ -11,20 +13,33 @@ export default function SignInPage(props: PageProps<"/sign-in">) {
   return (
     <div className="mx-auto max-w-sm space-y-4 py-8">
       <h1 className="text-2xl font-bold">Đăng nhập</h1>
-      <p className="text-sm text-muted">
-        Đăng nhập bằng tài khoản Google, Facebook hoặc Zalo. Chúng tôi không dùng mật khẩu hay SMS.
-      </p>
       <Suspense>
-        <Buttons {...props} />
+        <SignIn {...props} />
       </Suspense>
     </div>
   );
 }
 
-async function Buttons({ searchParams }: PageProps<"/sign-in">) {
-  const { next } = await searchParams;
-  // Only allow same-site relative redirects.
-  const target = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+async function SignIn({ searchParams }: PageProps<"/sign-in">) {
+  const { next, error } = await searchParams;
+  const target = safeNext(next);
   if (await getSession()) redirect(target);
-  return <SignInButtons providers={enabledProviders} next={target} />;
+  return (
+    <div className="space-y-4">
+      {error && (
+        <p className="rounded-lg bg-card p-3 text-sm text-bad">
+          Liên kết xác nhận đã hết hạn hoặc không hợp lệ. Hãy đăng nhập để nhận liên kết mới.
+        </p>
+      )}
+      <EmailSignInForm next={target} />
+      {enabledProviders.length > 0 && (
+        <>
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="h-px flex-1 bg-line" /> hoặc <span className="h-px flex-1 bg-line" />
+          </div>
+          <SignInButtons providers={enabledProviders} next={target} />
+        </>
+      )}
+    </div>
+  );
 }

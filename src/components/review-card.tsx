@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { formatDate, stars } from "@/lib/format";
+import { providerPath, reviewPath } from "@/lib/paths";
 
 export type ReviewCardData = {
-  id: string;
+  id: number;
+  slug: string;
   title: string;
   rating: number;
   recommend: boolean;
@@ -12,19 +14,20 @@ export type ReviewCardData = {
   commentCount: number;
   createdAt: Date;
   authorName: string;
-  provider?: { name: string; slug: string; status: string };
+  provider: { name: string; slug: string; status: string };
 };
 
-export function ReviewCard({ review }: { review: ReviewCardData }) {
+/** `showProvider` is off on the provider's own page, where the name is already the heading. */
+export function ReviewCard({ review, showProvider = true }: { review: ReviewCardData; showProvider?: boolean }) {
   return (
     <article className="rounded-xl border border-line bg-card p-4">
-      {review.provider && (
-        <Link href={`/p/${review.provider.slug}`} className="text-sm font-semibold text-accent">
+      {showProvider && (
+        <Link href={providerPath(review.provider.slug)} className="text-sm font-semibold text-accent">
           {review.provider.name}
           {review.provider.status === "verified" && " ✓"}
         </Link>
       )}
-      <Link href={`/reviews/${review.id}`} className="mt-1 block text-lg font-semibold hover:underline">
+      <Link href={reviewPath(review.provider.slug, review.slug)} className="mt-1 block text-lg font-semibold hover:underline">
         {review.title}
       </Link>
       <div className="mt-1 text-sm text-muted">

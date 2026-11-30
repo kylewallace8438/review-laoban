@@ -6,6 +6,7 @@ const { posts, providers, user } = schema;
 
 const reviewCardFields = {
   id: posts.id,
+  slug: posts.slug,
   title: posts.title,
   rating: posts.rating,
   recommend: posts.recommend,
@@ -15,39 +16,49 @@ const reviewCardFields = {
   commentCount: posts.commentCount,
   createdAt: posts.createdAt,
   authorName: user.name,
+  providerName: providers.name,
+  providerSlug: providers.slug,
+  providerStatus: providers.status,
 };
+
+function toCard({ providerName, providerSlug, providerStatus, ...r }: Record<string, unknown> & {
+  providerName: string;
+  providerSlug: string;
+  providerStatus: string;
+}) {
+  return { ...r, provider: { name: providerName, slug: providerSlug, status: providerStatus } } as ReviewCardData;
+}
 
 export async function latestReviews(limit = 20): Promise<ReviewCardData[]> {
   const rows = await db
-    .select({ ...reviewCardFields, providerName: providers.name, providerSlug: providers.slug, providerStatus: providers.status })
+    .select(reviewCardFields)
     .from(posts)
     .innerJoin(user, eq(user.id, posts.userId))
     .innerJoin(providers, eq(providers.id, posts.providerId))
     .where(eq(posts.hidden, false))
     .orderBy(desc(posts.createdAt))
     .limit(limit);
-  return rows.map(({ providerName, providerSlug, providerStatus, ...r }) => ({
-    ...r,
-    provider: { name: providerName, slug: providerSlug, status: providerStatus },
-  }));
+  return rows.map(toCard);
 }
 
 export type ReviewSort = "newest" | "helpful" | "lowest";
 
-export async function providerReviews(providerId: string, sort: ReviewSort = "newest"): Promise<ReviewCardData[]> {
+export async function providerReviews(providerId: number, sort: ReviewSort = "newest"): Promise<ReviewCardData[]> {
   const order =
     sort === "helpful" ? [desc(posts.helpfulCount), desc(posts.createdAt)] : sort === "lowest" ? [posts.rating, desc(posts.createdAt)] : [desc(posts.createdAt)];
-  return db
+  const rows = await db
     .select(reviewCardFields)
     .from(posts)
     .innerJoin(user, eq(user.id, posts.userId))
+    .innerJoin(providers, eq(providers.id, posts.providerId))
     .where(and(eq(posts.providerId, providerId), eq(posts.hidden, false)))
     .orderBy(...order)
     .limit(50);
+  return rows.map(toCard);
 }
 
 /** Pro/con tags most picked by reviewers of this provider. */
-export async function topTags(providerId: string) {
+export async function topTags(providerId: number) {
   const rows = await db.execute<{ label: string; kind: "pro" | "con"; n: number }>(sql`
     SELECT t.label, t.kind, count(*)::int AS n
     FROM post_tags pt
@@ -62,7 +73,7 @@ export async function topTags(providerId: string) {
 
 export async function searchProviders(q: string, verifiedOnly: boolean) {
   const rows = await db.execute<{
-    id: string;
+    id: string; // raw SQL returns bigint as a string
     name: string;
     slug: string;
     status: string;
@@ -85,6 +96,7 @@ export async function searchProviders(q: string, verifiedOnly: boolean) {
 export async function searchReviews(q: string): Promise<ReviewCardData[]> {
   const rows = await db.execute<{
     id: string;
+    slug: string;
     title: string;
     rating: number;
     recommend: boolean;
@@ -98,7 +110,7 @@ export async function searchReviews(q: string): Promise<ReviewCardData[]> {
     provider_slug: string;
     provider_status: string;
   }>(sql`
-    SELECT p.id, p.title, p.rating, p.recommend, p.pros, p.cons, p.helpful_count, p.comment_count,
+    SELECT p.id, p.slug, p.title, p.rating, p.recommend, p.pros, p.cons, p.helpful_count, p.comment_count,
            p.created_at, u.name AS author_name,
            pr.name AS provider_name, pr.slug AS provider_slug, pr.status AS provider_status
     FROM posts p
@@ -109,7 +121,8 @@ export async function searchReviews(q: string): Promise<ReviewCardData[]> {
     ORDER BY ts_rank(p.search_vector, query) DESC, p.helpful_count DESC
     LIMIT 20`);
   return [...rows].map((r) => ({
-    id: r.id,
+    id: Number(r.id),
+    slug: r.slug,
     title: r.title,
     rating: r.rating,
     recommend: r.recommend,

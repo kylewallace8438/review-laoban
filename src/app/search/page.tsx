@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { providerPath } from "@/lib/paths";
 import { Suspense } from "react";
 import { ReviewCard } from "@/components/review-card";
 import { searchProviders, searchReviews } from "@/lib/queries";
@@ -40,7 +41,7 @@ async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParam
           <ul className="divide-y divide-line rounded-xl border border-line">
             {providers.map((p) => (
               <li key={p.id} className="p-3">
-                <Link href={`/p/${p.slug}`} className="font-semibold hover:underline">
+                <Link href={providerPath(p.slug)} className="font-semibold hover:underline">
                   {p.name} {p.status === "verified" && <span className="text-accent">✓</span>}
                 </Link>
                 <div className="text-sm text-muted">

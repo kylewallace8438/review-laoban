@@ -26,7 +26,7 @@ export const MAX_IMAGES_PER_POST = 6;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** Resizes to at most 1600px wide, converts to WebP and uploads. */
-export async function uploadReviewImage(file: File, postId: string, position: number) {
+export async function uploadReviewImage(file: File, postId: number, position: number) {
   if (!s3) throw new Error("Image uploads are not configured");
   const input = Buffer.from(await file.arrayBuffer());
   const { data, info } = await sharp(input)

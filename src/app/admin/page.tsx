@@ -1,15 +1,23 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { mergeProviders, resolveReport, reviewClaim } from "@/app/actions";
 import { db, schema } from "@/db";
 import { formatDate } from "@/lib/format";
+import { providerPath, reviewPath } from "@/lib/paths";
 import { requireStaff } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Quản trị", robots: { index: false } };
 
-const { claimRequests, providers, user, reports } = schema;
+const { claimRequests, providers, user, reports, posts, comments } = schema;
+
+// A report points at a post or comment by id; join through to the review it
+// belongs to so the moderator gets a link (/p/<provider>/<review>).
+const reportedComment = alias(comments, "reported_comment");
+const reportedPost = alias(posts, "reported_post");
+const reportedProvider = alias(providers, "reported_provider");
 
 export default function AdminPage(props: PageProps<"/admin">) {
   return (
@@ -38,9 +46,23 @@ async function Admin({ searchParams }: PageProps<"/admin">) {
       .where(eq(claimRequests.status, "pending"))
       .orderBy(desc(claimRequests.createdAt)),
     db
-      .select({ report: reports, reporterName: user.name })
+      .select({
+        report: reports,
+        reporterName: user.name,
+        reviewSlug: reportedPost.slug,
+        providerSlug: reportedProvider.slug,
+      })
       .from(reports)
       .innerJoin(user, eq(user.id, reports.reporterId))
+      .leftJoin(reportedComment, and(eq(reports.targetType, "comment"), eq(reportedComment.id, reports.targetId)))
+      .leftJoin(
+        reportedPost,
+        sql`(${reports.targetType} = 'post' AND ${reportedPost.id} = ${reports.targetId}) OR ${reportedPost.id} = ${reportedComment.postId}`,
+      )
+      .leftJoin(
+        reportedProvider,
+        sql`${reportedProvider.id} = ${reportedPost.providerId} OR (${reports.targetType} = 'provider' AND ${reportedProvider.id} = ${reports.targetId})`,
+      )
       .where(eq(reports.status, "open"))
       .orderBy(desc(reports.createdAt))
       .limit(50),
@@ -56,7 +78,7 @@ async function Admin({ searchParams }: PageProps<"/admin">) {
         {claims.map(({ claim, providerName, providerSlug, userName, userEmail }) => (
           <div key={claim.id} className="space-y-2 rounded-xl border border-line p-4 text-sm">
             <div>
-              <Link href={`/p/${providerSlug}`} className="font-semibold underline">
+              <Link href={providerPath(providerSlug)} className="font-semibold underline">
                 {providerName}
               </Link>{" "}
               · bởi {userName} ({userEmail}) · {formatDate(claim.createdAt)}
@@ -82,15 +104,18 @@ async function Admin({ searchParams }: PageProps<"/admin">) {
       <section className="space-y-3">
         <h2 className="font-semibold">Báo cáo ({openReports.length})</h2>
         {openReports.length === 0 && <p className="text-sm text-muted">Không có báo cáo nào.</p>}
-        {openReports.map(({ report, reporterName }) => (
+        {openReports.map(({ report, reporterName, reviewSlug, providerSlug }) => (
           <div key={report.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
             <div>
-              {report.targetType === "post" ? (
-                <Link href={`/reviews/${report.targetId}`} className="underline">
-                  Review
+              {providerSlug ? (
+                <Link
+                  href={reviewSlug ? reviewPath(providerSlug, reviewSlug) : providerPath(providerSlug)}
+                  className="underline"
+                >
+                  {{ post: "Review", comment: "Bình luận", provider: "Trang nhà cung cấp" }[report.targetType]}
                 </Link>
               ) : (
-                report.targetType
+                "Nội dung đã xóa"
               )}{" "}
               · “{report.reason}” · bởi {reporterName}
             </div>

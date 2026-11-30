@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type Suggestion = { id: string; name: string; slug: string; status: string };
+type Suggestion = { id: number | string; name: string; slug: string; status: string };
 
 /**
  * Pick an existing provider, or type a new name. Submits either `providerId`

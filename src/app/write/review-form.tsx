@@ -5,9 +5,9 @@ import { createReview, type FormState } from "@/app/actions";
 import { ProviderPicker } from "@/components/provider-picker";
 
 type Props = {
-  provider: { id: string; name: string; slug: string; status: string } | null;
-  categories: { id: string; name: string }[];
-  tags: { id: string; label: string; kind: "pro" | "con" }[];
+  provider: { id: number; name: string; slug: string; status: string } | null;
+  categories: { id: number; name: string }[];
+  tags: { id: number; label: string; kind: "pro" | "con" }[];
   uploadsEnabled: boolean;
   maxImages: number;
   turnstile: ReactNode;

@@ -9,6 +9,8 @@ if (!who) {
   process.exit(1);
 }
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
-const rows = await sql`UPDATE "user" SET role = 'admin' WHERE email = ${who} OR id = ${who} RETURNING id, name`;
+const rows = /^\d+$/.test(who)
+  ? await sql`UPDATE "user" SET role = 'admin' WHERE id = ${who} RETURNING id, name`
+  : await sql`UPDATE "user" SET role = 'admin' WHERE email = ${who} RETURNING id, name`;
 console.log(rows.length ? `Admin: ${rows[0].name} (${rows[0].id})` : "No matching user");
 await sql.end();

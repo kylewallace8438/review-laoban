@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 const { posts, providers, providerMembers } = schema;
 
 /** Recomputes the cached rating / count / recommend % shown on provider pages. */
-export async function refreshProviderStats(providerId: string) {
+export async function refreshProviderStats(providerId: number) {
   await db
     .update(providers)
     .set({
@@ -15,7 +15,7 @@ export async function refreshProviderStats(providerId: string) {
     .where(eq(providers.id, providerId));
 }
 
-export async function isProviderMember(providerId: string, userId: string) {
+export async function isProviderMember(providerId: number, userId: number) {
   const row = await db
     .select({ userId: providerMembers.userId })
     .from(providerMembers)
@@ -24,7 +24,7 @@ export async function isProviderMember(providerId: string, userId: string) {
   return row.length > 0;
 }
 
-/** Follows `merged_into_id` so links to a merged duplicate still resolve. */
+/** Follows `merged_into_id` so links to a merged duplicate still resolve; the page then redirects to the main slug. */
 export async function findProviderBySlug(slug: string) {
   const [provider] = await db.select().from(providers).where(eq(providers.slug, slug)).limit(1);
   if (!provider?.mergedIntoId) return provider;
