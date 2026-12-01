@@ -1,13 +1,22 @@
-name: Deploy
+# Continuous integration. Every push and pull request is linted, typechecked and
+# tested; pushes to main also publish ghcr.io/<repo>:<sha>.
+#
+# Deployment is not done here: when this workflow ("CI") finishes successfully,
+# GitHub sends a workflow_run webhook to the home server, which pulls the image
+# for that commit. See deploy/README.md. Keep the name "CI" in sync with
+# CI_WORKFLOW_NAME in deploy/webhook.mjs.
+name: CI
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}
+  # Finish main builds in order; superseded pull request runs can be dropped.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -80,6 +89,7 @@ jobs:
 
   build:
     needs: [check, test, e2e]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -100,25 +110,7 @@ jobs:
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
           build-args: |
+            GIT_SHA=${{ github.sha }}
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    # Skipped until the VPS secrets are configured in the repo settings.
-    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
-    steps:
-      - uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            cd ~/review-laoban
-            export APP_IMAGE=${{ env.IMAGE }}:${{ github.sha }}
-            sed -i '/^APP_IMAGE=/d' .env && echo "APP_IMAGE=$APP_IMAGE" >> .env
-            docker compose --profile prod pull app
-            docker compose --profile prod up -d
-            docker image prune -f

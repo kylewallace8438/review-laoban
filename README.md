@@ -2,7 +2,7 @@
 
 A forum-style review site for **services** in Vietnam. Users post reviews with pros, cons and photos; others comment and vote. Service providers can claim their page with a verified account and reply officially to reviews.
 
-Built to run on Cloudflare's free tier plus one ~$5/month VPS.
+Built to run on Cloudflare's free tier plus one small server (a home server here).
 
 | Layer | Choice |
 |---|---|
@@ -12,7 +12,7 @@ Built to run on Cloudflare's free tier plus one ~$5/month VPS.
 | Photos | Cloudflare R2 (resized to WebP with `sharp` on upload) |
 | Email | Resend free tier (prints to the server log in development) |
 | Bot check | Cloudflare Turnstile |
-| Hosting | Docker Compose on one VPS, exposed through Cloudflare Tunnel |
+| Hosting | Docker Compose on a home server, exposed through Cloudflare Tunnel; deployed by a GitHub webhook |
 
 ## Features
 
@@ -80,28 +80,9 @@ Email + password needs no setup for development. For production, create a free [
 
 Zalo uses OAuth v4 with non-standard parameters, so it's implemented in `src/lib/zalo.ts`. It shares only id, name and avatar. Zalo-only accounts get a placeholder email `<zalo-id>@zalo.invalid`.
 
-## Deploying to a VPS
+## Deploying
 
-1. **VPS**: Ubuntu with Docker installed. Add 1–2 GB of swap on small plans.
-2. **Cloudflare**: add your domain, then create a tunnel in Zero Trust → Networks → Tunnels. Point its public hostname at `http://app:3000` and copy the tunnel token.
-3. **On the VPS**:
-   ```bash
-   mkdir ~/review-laoban && cd ~/review-laoban
-   # copy docker-compose.yml and .env.example from this repo, then:
-   cp .env.example .env   # fill in production values, strong POSTGRES_PASSWORD, CLOUDFLARE_TUNNEL_TOKEN
-   echo <github-token-with-read:packages> | docker login ghcr.io -u <github-user> --password-stdin
-   docker compose --profile prod up -d
-   ```
-   The app container applies pending migrations on start. Then seed once, and after signing in on the live site, make yourself admin:
-   ```bash
-   docker compose exec app node scripts/seed.mjs
-   docker compose exec app node scripts/make-admin.mjs you@example.com
-   ```
-4. **GitHub Actions** (`.github/workflows/deploy.yml`): every push to `main` lints, typechecks and builds the image to `ghcr.io/kylewallace8438/review-laoban`. To deploy automatically too, add repository secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` and the variable `DEPLOY_ENABLED=true`.
-
-### Backups
-
-Add a nightly cron job on the VPS that runs `pg_dump` and uploads the file to an R2 bucket (for example with `rclone`). Test a restore once.
+Pushes to `main` deploy automatically to the home server: GitHub Actions tests the commit and publishes its image, then a GitHub webhook tells the server (through Cloudflare Tunnel) to pull and run it, with a health check and automatic rollback. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
 
 ## Project layout
 
@@ -114,4 +95,5 @@ tests/e2e/          end-to-end tests (Playwright)
 src/lib/            auth, Zalo provider, R2 uploads, queries, helpers
 drizzle/            SQL migrations
 scripts/            migrate, seed, make-admin (plain Node, also run in the container)
+deploy/             home-server deployer: GitHub webhook receiver and deploy script
 ```
