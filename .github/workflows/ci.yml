@@ -1,10 +1,7 @@
-# Continuous integration. Every push and pull request is linted, typechecked and
-# tested; pushes to main also publish ghcr.io/<repo>:<sha>.
-#
-# Deployment is not done here: when this workflow ("CI") finishes successfully,
-# GitHub sends a workflow_run webhook to the home server, which pulls the image
-# for that commit. See deploy/README.md. Keep the name "CI" in sync with
-# CI_WORKFLOW_NAME in deploy/webhook.mjs.
+# Continuous integration and deployment. Every push and pull request is linted,
+# typechecked and tested. Pushes to main also publish ghcr.io/<repo>:<sha> and
+# then deploy it on the home server through a self-hosted runner labelled
+# "review-laoban" (see deploy/README.md).
 name: CI
 
 on:
@@ -114,3 +111,37 @@ jobs:
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Runs on the home server itself (self-hosted runner). Only for pushes to main,
+  # never for pull requests.
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, review-laoban]
+    environment: production
+    concurrency:
+      group: deploy-home-server
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # The production clone on the server; override with the DEPLOY_DIR repo variable.
+      STACK_DIR: ${{ vars.DEPLOY_DIR || '/opt/review-laoban' }}
+    steps:
+      # Only the script; it then checks out the commit in STACK_DIR itself.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: deploy
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy ${{ github.sha }}
+        run: |
+          set +e
+          ./deploy/deploy.sh "$GITHUB_SHA"
+          code=$?
+          # 10 = skipped (already running, or a newer commit is deployed)
+          [ "$code" -eq 0 ] || [ "$code" -eq 10 ]

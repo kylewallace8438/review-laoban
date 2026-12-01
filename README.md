@@ -12,7 +12,7 @@ Built to run on Cloudflare's free tier plus one small server (a home server here
 | Photos | Cloudflare R2 (resized to WebP with `sharp` on upload) |
 | Email | Resend free tier (prints to the server log in development) |
 | Bot check | Cloudflare Turnstile |
-| Hosting | Docker Compose on a home server, exposed through Cloudflare Tunnel; deployed by a GitHub webhook |
+| Hosting | Docker Compose on a home server, exposed through Cloudflare Tunnel; deployed by a self-hosted GitHub Actions runner |
 
 ## Features
 
@@ -82,7 +82,7 @@ Zalo uses OAuth v4 with non-standard parameters, so it's implemented in `src/lib
 
 ## Deploying
 
-Pushes to `main` deploy automatically to the home server: GitHub Actions tests the commit and publishes its image, then a GitHub webhook tells the server (through Cloudflare Tunnel) to pull and run it, with a health check and automatic rollback. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
+Pushes to `main` deploy automatically to the home server: GitHub Actions tests the commit and publishes its image, then a self-hosted runner on the server pulls and runs it, with a health check and automatic rollback. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
 
 ## Project layout
 
@@ -95,5 +95,5 @@ tests/e2e/          end-to-end tests (Playwright)
 src/lib/            auth, Zalo provider, R2 uploads, queries, helpers
 drizzle/            SQL migrations
 scripts/            migrate, seed, make-admin (plain Node, also run in the container)
-deploy/             home-server deployer: GitHub webhook receiver and deploy script
+deploy/             home-server deploy script (run by the CI deploy job)
 ```

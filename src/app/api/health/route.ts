@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { db } from "@/db";
 
-// Used by the container healthcheck and the deployer: reports the running
+// Used by the container healthcheck and deploy/deploy.sh: reports the running
 // commit and whether the database answers.
 export async function GET() {
   await connection();

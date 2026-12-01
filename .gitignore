@@ -48,6 +48,5 @@ next-env.d.ts
 /playwright/.cache/
 /.e2e/
 
-# home-server deploy state (deploy log) and local compose overrides
-/.deploy/
+# local compose overrides
 docker-compose.override.yml

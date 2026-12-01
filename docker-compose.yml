@@ -60,22 +60,5 @@ services:
     depends_on:
       - app
 
-  # Receives GitHub's "CI finished" webhook (through the tunnel, at your deploy
-  # hostname) and deploys the tested image. See deploy/README.md.
-  deployer:
-    build: ./deploy
-    image: review-laoban-deployer
-    restart: unless-stopped
-    profiles: ["prod"]
-    environment:
-      WEBHOOK_SECRET: ${DEPLOY_WEBHOOK_SECRET:-}
-      GITHUB_STATUS_TOKEN: ${GITHUB_STATUS_TOKEN:-}
-      STACK_DIR: /opt/review-laoban
-    working_dir: /opt/review-laoban
-    volumes:
-      # Runs docker compose for this stack, so it needs the Docker socket and the repo.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/opt/review-laoban
-
 volumes:
   pgdata:

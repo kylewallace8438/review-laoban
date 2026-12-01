@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Deploys one commit of the app on the home server. Started by webhook.mjs, or by
-# hand:  docker compose exec deployer /deployer/deploy.sh <full commit sha>
+# Deploys one commit of the app on the home server. Run by the "deploy" job in
+# .github/workflows/ci.yml on the self-hosted runner, or by hand on the server:
+#   STACK_DIR=/opt/review-laoban deploy/deploy.sh <full commit sha>
 # To go back to an older commit on purpose:
-#        docker compose exec -e FORCE=1 deployer /deployer/deploy.sh <older sha>
+#   FORCE=1 STACK_DIR=/opt/review-laoban deploy/deploy.sh <older sha>
+# Run it from a copy of the script outside STACK_DIR (CI uses its own checkout):
+# it checks out other commits in STACK_DIR, which would rewrite it mid-run.
 #
 # Exit codes: 0 deployed, 10 skipped (already running / older), 1 failed and
 # rolled back, 2 refused (bad sha or not on the deploy branch).
@@ -17,21 +20,12 @@ SHA="${1:-}"
 STACK_DIR="${STACK_DIR:-/opt/review-laoban}"
 BRANCH="${DEPLOY_BRANCH:-main}"
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/kylewallace8438/review-laoban}"
-REPOSITORY="${GITHUB_REPOSITORY:-kylewallace8438/review-laoban}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"
-# Services (re)started by a deploy. Never includes the deployer itself.
+# Services (re)started by a deploy.
 read -r -a SERVICES <<< "${DEPLOY_SERVICES:-db app tunnel}"
 
 cd "$STACK_DIR"
 compose() { docker compose --profile prod "$@"; }
-
-# Optional: report the result as a commit status on GitHub ("deploy/home-server").
-github_status() {
-  [ -n "${GITHUB_STATUS_TOKEN:-}" ] || return 0
-  curl -fsS -X POST "https://api.github.com/repos/$REPOSITORY/statuses/$SHA" \
-    -H "Authorization: Bearer $GITHUB_STATUS_TOKEN" -H "Accept: application/vnd.github+json" \
-    -d "{\"state\":\"$1\",\"context\":\"deploy/home-server\",\"description\":\"$2\"}" >/dev/null || true
-}
 
 # Updates APP_IMAGE in .env, writing in place so the file keeps its owner and mode.
 set_image() {
@@ -82,7 +76,6 @@ if [ "${FORCE:-}" != "1" ] && [ "$PREV_SHA" != "$SHA" ] && git merge-base --is-a
   exit 10
 fi
 
-github_status pending "Deploying"
 NEW_IMAGE="$IMAGE_REPO:$SHA"
 echo "pulling $NEW_IMAGE"
 docker pull --quiet "$NEW_IMAGE" >/dev/null || docker image inspect "$NEW_IMAGE" >/dev/null
@@ -91,13 +84,12 @@ echo "checking out $SHA (was $PREV_SHA)"
 git checkout --quiet --detach "$SHA"
 set_image "$NEW_IMAGE"
 
-# Recreate only what changed. The deployer itself is never restarted from here.
+# Recreate only what changed.
 compose up -d --no-build "${SERVICES[@]}"
 
 if wait_healthy "$SHA"; then
   echo "healthy: /api/health reports $SHA"
   prune_images
-  github_status success "Running on the home server"
   exit 0
 fi
 
@@ -108,5 +100,4 @@ git checkout --quiet --detach "$PREV_SHA"
 if [ -n "$PREV_IMAGE" ]; then set_image "$PREV_IMAGE"; fi
 compose up -d --no-build "${SERVICES[@]}"
 if wait_healthy; then echo "rollback healthy"; else echo "rollback did not become healthy either, check the server"; fi
-github_status failure "Deploy failed, rolled back"
 exit 1
