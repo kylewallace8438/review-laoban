@@ -1,29 +1,53 @@
 @import "tailwindcss";
 
 :root {
+  /* Colors follow the Delta Force identity (docs/delta-force-brand.md): neon green #0FF796 accent,
+     blue-gray #A3B9D9 secondary text, deep black #060E13 background, white text.
+     --accent fills buttons; --accent-ink is accent used as text or border: the neon on dark,
+     a darker green on light, where #0FF796 text would be unreadable on white. */
+  color-scheme: light;
   --background: #ffffff;
-  --foreground: #171717;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --card: #fafafa;
-  --accent: #0f766e;
-  --accent-fg: #ffffff;
+  --foreground: #060e13;
+  --muted: #56688a;
+  --line: #dce4ee;
+  --card: #f4f7fa;
+  --accent: #0ff796;
+  --accent-fg: #060e13;
+  --accent-ink: #067f55;
   --good: #15803d;
   --bad: #b91c1c;
 }
 
+/* Dark follows the OS setting until the user picks a theme with the header toggle (data-theme on <html>).
+   Kept as two blocks: light-dark() gets compiled to a media query that ignores data-theme. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --muted: #9ca3af;
-    --line: #262626;
-    --card: #141414;
-    --accent: #2dd4bf;
-    --accent-fg: #042f2e;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #060e13;
+    --foreground: #ffffff;
+    --muted: #a3b9d9;
+    --line: #1b2a36;
+    --card: #0c1a22;
+    --accent: #0ff796;
+    --accent-fg: #060e13;
+    --accent-ink: #0ff796;
     --good: #4ade80;
     --bad: #f87171;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #060e13;
+  --foreground: #ffffff;
+  --muted: #a3b9d9;
+  --line: #1b2a36;
+  --card: #0c1a22;
+  --accent: #0ff796;
+  --accent-fg: #060e13;
+  --accent-ink: #0ff796;
+  --good: #4ade80;
+  --bad: #f87171;
 }
 
 @theme inline {
@@ -34,14 +58,37 @@
   --color-card: var(--card);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-ink: var(--accent-ink);
   --color-good: var(--good);
   --color-bad: var(--bad);
+  /* Solid fills under white text (selected chips), same in both themes. */
+  --color-good-solid: #15803d;
+  --color-bad-solid: #b91c1c;
+
+  /* Notice entrance (src/components/notice.tsx): the box slides in, then the icon pops. */
+  --animate-notice-in: notice-in 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-notice-icon: notice-icon 450ms 150ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+
+  @keyframes notice-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+  }
+
+  @keyframes notice-icon {
+    from {
+      transform: scale(0);
+    }
+  }
   --font-sans: var(--font-sans-vn), system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  /* Radios and checkboxes in the brand green. */
+  accent-color: var(--accent-ink);
 }
 
 @utility input {
@@ -50,6 +97,28 @@ body {
   border: 1px solid var(--line);
   background: var(--background);
   padding: 0.5rem 0.75rem;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+
+  /* Selects: our own chevron with room on the right instead of the browser's cramped arrow.
+     Mid blue-gray so it reads on both the light and dark background. */
+  &:is(select) {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%237d8ca3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    cursor: pointer;
+  }
+
+  /* Focus: brand-green border with a soft glow (Delta Force accent). */
+  &:focus {
+    outline: none;
+    border-color: var(--accent-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
 }
 
 @utility btn {
@@ -61,6 +130,25 @@ body {
   color: var(--accent-fg);
   padding: 0.5rem 1rem;
   font-weight: 600;
+  transition:
+    box-shadow 150ms,
+    filter 150ms,
+    transform 100ms;
+
+  cursor: pointer;
+
+  /* Hover: a brand-green glow; press: a small push in. */
+  &:hover:not(:disabled) {
+    filter: brightness(1.05);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }
 
 @utility btn-ghost {
@@ -70,4 +158,47 @@ body {
   border-radius: 0.5rem;
   border: 1px solid var(--line);
   padding: 0.5rem 1rem;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    transform 100ms;
+
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--card);
+    border-color: var(--accent-ink);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+@layer base {
+  /* Tailwind's reset gives buttons the arrow cursor; anything clickable shows the hand like a link. */
+  button:not(:disabled),
+  [role="button"],
+  select,
+  summary,
+  label:has(> input[type="checkbox"], > input[type="radio"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-notice-in,
+  .animate-notice-icon {
+    animation: none;
+  }
+  .btn,
+  .btn-ghost {
+    transform: none !important;
+  }
 }

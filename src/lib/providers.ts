@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { nextFreeSlug, slugify } from "./slug";
 
@@ -75,4 +75,26 @@ export async function findProviderBySlug(slug: string) {
   if (!provider?.mergedIntoId) return provider;
   const [target] = await db.select().from(providers).where(eq(providers.id, provider.mergedIntoId)).limit(1);
   return target ?? provider;
+}
+
+/** Provider pages the user owns or staffs, newest first, with their verification status. */
+export async function listManagedProviders(userId: number) {
+  return db
+    .select({ name: providers.name, slug: providers.slug, status: providers.status, reviewCount: providers.reviewCount })
+    .from(providerMembers)
+    .innerJoin(providers, eq(providers.id, providerMembers.providerId))
+    .where(and(eq(providerMembers.userId, userId), isNull(providers.mergedIntoId)))
+    .orderBy(desc(providerMembers.createdAt));
+}
+
+/** A live provider page whose slug comes from the same name, e.g. "Team Kéo Zero" vs "team keo zero". */
+export async function findProviderWithSameName(name: string) {
+  const base = slugify(name);
+  const [row] = await db
+    .select({ name: providers.name, slug: providers.slug, status: providers.status })
+    .from(providers)
+    .where(and(isNull(providers.mergedIntoId), sql`(${providers.slug} = ${base} OR ${providers.slug} ~ ${`^${base}-[0-9]+$`})`))
+    .orderBy(asc(providers.id))
+    .limit(1);
+  return row;
 }

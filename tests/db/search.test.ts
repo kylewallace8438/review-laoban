@@ -116,6 +116,25 @@ describe("findProviders for carry services", () => {
     expect((await findProviders({ maxPrice: 100000 })).map((r) => r.name)).toEqual(["Rẻ"]);
   });
 
+  it("filters and sorts per hour using the cheaper of the hourly base price and the cheapest booster", async () => {
+    await createProvider({ name: "Giờ rẻ", basePrice: 70000, basePriceUnit: "hour", priceMin: 150000 });
+    await createProvider({ name: "Người kéo rẻ", basePrice: 200000, basePriceUnit: "hour", priceMin: 90000 });
+    await createProvider({ name: "Theo trận", basePrice: 30000, basePriceUnit: "match" });
+    await createProvider({ name: "Đắt", basePrice: 300000, basePriceUnit: "hour" });
+
+    expect((await findProviders({ maxPrice: 100000 })).map((r) => r.name)).toEqual(["Giờ rẻ", "Người kéo rẻ"]);
+    expect((await findProviders({ sort: "price" })).map((r) => r.name)).toEqual(["Giờ rẻ", "Người kéo rẻ", "Đắt", "Theo trận"]);
+  });
+
+  it("filters and sorts per match using only per-match base prices", async () => {
+    await createProvider({ name: "Trận rẻ", basePrice: 30000, basePriceUnit: "match" });
+    await createProvider({ name: "Trận đắt", basePrice: 80000, basePriceUnit: "match" });
+    await createProvider({ name: "Theo giờ", basePrice: 20000, basePriceUnit: "hour", priceMin: 20000 });
+
+    expect((await findProviders({ priceUnit: "match", maxPrice: 50000 })).map((r) => r.name)).toEqual(["Trận rẻ"]);
+    expect((await findProviders({ priceUnit: "match", sort: "price" })).map((r) => r.name)).toEqual(["Trận rẻ", "Trận đắt", "Theo giờ"]);
+  });
+
   it("ranks by reputation: many good reviews beat a few perfect ones", async () => {
     await createProvider({ name: "Ít review", reviewCount: 2, ratingAvg: "5.00" });
     await createProvider({ name: "Nhiều review", reviewCount: 200, ratingAvg: "4.80" });

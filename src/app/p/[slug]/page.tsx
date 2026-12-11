@@ -5,10 +5,12 @@ import { Suspense } from "react";
 import { regenerateAiSummary } from "@/app/actions";
 import { ReviewCard } from "@/components/review-card";
 import { MIN_REVIEWS_FOR_SUMMARY, aiSummaryEnabled } from "@/lib/ai-summary";
-import { formatDate, formatPrice, formatPriceRange } from "@/lib/format";
+import { formatDate, formatPrice, formatPriceRange, formatUnitPrice } from "@/lib/format";
 import { findProviderBySlug, isProviderMember, listBoosters } from "@/lib/providers";
 import { providerReviews, recentReviewCount, topTags, type ReviewSort } from "@/lib/queries";
 import { getSession } from "@/lib/session";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { Notice } from "@/components/notice";
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const provider = await findProviderBySlug((await params).slug);
@@ -51,7 +53,10 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
   ]);
   const isMember = session ? await isProviderMember(provider.id, session.user.id) : false;
   const isStaff = session?.user.role === "admin" || session?.user.role === "mod";
-  const price = formatPriceRange(provider.priceMin, provider.priceMax);
+  const boosterRange = formatPriceRange(provider.priceMin, provider.priceMax);
+  const basePrice = formatUnitPrice(provider.basePrice, provider.basePriceUnit);
+  // The provider's own price first, then what its boosters charge per hour.
+  const price = [basePrice, boosterRange && (basePrice ? `Người kéo: ${boosterRange}` : boosterRange)].filter(Boolean).join(" · ");
   const listHref = (params: { sort?: string; booster?: string }) => {
     const sp = new URLSearchParams();
     if (params.sort && params.sort !== "newest") sp.set("sort", params.sort);
@@ -63,16 +68,23 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
   return (
     <div className="space-y-6">
       {query.claimed && (
-        <p className="rounded-lg bg-card p-3 text-sm">Đã gửi yêu cầu xác minh. Quản trị viên sẽ kiểm tra sớm.</p>
+        <Notice title="Đã gửi yêu cầu xác minh">Quản trị viên sẽ kiểm tra bằng chứng và phản hồi sớm.</Notice>
+      )}
+      {query.created && isMember && (
+        <Notice title="Đã tạo trang dịch vụ">
+          Trang đang chờ quản trị viên xác minh. Trong lúc chờ, bạn có thể sửa thông tin và thêm người kéo với giá theo giờ.
+        </Notice>
       )}
 
       <header className="space-y-1">
         <h1 className="text-2xl font-bold">
           {provider.name}{" "}
           {provider.status === "verified" ? (
-            <span className="text-base text-accent">✓ Đã xác minh</span>
+            <VerifiedBadge size="md" />
           ) : (
-            <span className="text-base font-normal text-muted">· Chưa xác minh</span>
+            <span className="text-base font-normal text-muted">
+              · {provider.status === "pending" ? "Chờ xác minh" : "Chưa xác minh"}
+            </span>
           )}
         </h1>
         <p className="text-muted">
@@ -81,9 +93,16 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
           {recent > 0 && ` · ${recent} review trong 30 ngày`}
         </p>
         {price && <p className="font-semibold">{price}</p>}
-        <p className="text-sm text-muted">
-          {[provider.areas.join(", "), provider.website, provider.contact].filter(Boolean).join(" · ")}
-        </p>
+        <p className="text-sm text-muted">{[provider.areas.join(", "), provider.website].filter(Boolean).join(" · ")}</p>
+        {provider.contacts.length > 0 && (
+          <ul className="flex flex-wrap gap-2 pt-1 text-sm" aria-label="Liên hệ">
+            {provider.contacts.map((c, i) => (
+              <li key={i} className="rounded-lg border border-line px-2.5 py-1">
+                <span className="text-muted">{c.platform}:</span> <span className="font-medium">{c.value}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex gap-2 pt-2">
           <Link href={`/write?provider=${provider.slug}`} className="btn">
             Viết review
@@ -120,7 +139,7 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
                 <Link
                   href={listHref({ sort, booster: boosterFilter?.id === b.id ? undefined : b.slug })}
                   className={`flex items-center justify-between gap-2 rounded-lg border p-3 text-sm hover:bg-card ${
-                    boosterFilter?.id === b.id ? "border-accent" : "border-line"
+                    boosterFilter?.id === b.id ? "border-accent-ink" : "border-line"
                   }`}
                 >
                   <span>

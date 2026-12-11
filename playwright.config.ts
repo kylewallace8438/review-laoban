@@ -26,7 +26,17 @@ export default defineConfig({
     trace: "retain-on-failure",
     locale: "vi-VN",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Crisp's script host never resolves in tests: the widget's queued commands stay inspectable
+        // in window.$crisp and nothing is sent to Crisp.
+        launchOptions: { args: ["--host-resolver-rules=MAP client.crisp.chat ~NOTFOUND"] },
+      },
+    },
+  ],
   webServer: {
     command: `mkdir -p .e2e && node tests/e2e/prepare-db.mjs && npm run build && npx next start --port ${PORT} > ${SERVER_LOG} 2>&1`,
     url: baseURL,
@@ -45,6 +55,8 @@ export default defineConfig({
       TURNSTILE_SECRET_KEY: "",
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
       R2_ACCOUNT_ID: "",
+      // A made-up Crisp id turns the widget on; tests block client.crisp.chat so nothing loads from it.
+      CRISP_WEBSITE_ID: "e2e-crisp-website",
     },
   },
 });
