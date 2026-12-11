@@ -1,11 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, schema } from "@/db";
-import { createPost, createProvider, createUser } from "./factories";
+import { createBooster, createPost, createProvider, createUser } from "./factories";
 
 // Server actions run with a signed-in user and end in a redirect or refresh.
 // Replace those Next.js/session pieces so the database logic runs for real.
 const current = vi.hoisted(() => ({ user: null as null | { id: number; role: string } }));
+// Work scheduled with next/server's after() (the AI summary), collected instead of run.
+const afterCalls = vi.hoisted(() => [] as (() => unknown)[]);
 
 class RedirectSignal extends Error {
   constructor(public url: string) {
@@ -19,6 +21,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("next/cache", () => ({ refresh: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => afterCalls.push(fn) }));
 vi.mock("@/lib/session", () => ({
   requireUser: async () => {
     if (!current.user) throw new RedirectSignal("/sign-in");
@@ -67,6 +70,7 @@ const reviewFields = {
 
 beforeEach(() => {
   current.user = null;
+  afterCalls.length = 0;
 });
 
 describe("createReview", () => {
@@ -318,5 +322,96 @@ describe("moderation", () => {
     expect(r.status).toBe("dismissed");
     const [still] = await db.select().from(schema.posts);
     expect(still.hidden).toBe(false);
+  });
+});
+
+describe("boosters (người kéo)", () => {
+  it("adds a new booster with their price while writing a review", async () => {
+    signInAs(await createUser());
+    const p = await createProvider({ slug: "team-a" });
+
+    await redirectOf(
+      actions.createReview({}, form({ ...reviewFields, providerId: p.id, newBoosterName: "Hưng Bắn Tỉa", newBoosterPrice: "120k" })),
+    );
+
+    const [booster] = await db.select().from(schema.boosters);
+    expect(booster).toMatchObject({ providerId: p.id, name: "Hưng Bắn Tỉa", slug: "hung-ban-tia", pricePerHour: 120000, reviewCount: 1 });
+    const [post] = await db.select().from(schema.posts);
+    expect(post.boosterId).toBe(booster.id);
+    const [after] = await db.select().from(schema.providers);
+    expect(after).toMatchObject({ priceMin: 120000, priceMax: 120000 });
+  });
+
+  it("can name one of the provider's boosters, but not another provider's", async () => {
+    signInAs(await createUser());
+    const p = await createProvider();
+    const other = await createProvider();
+    const mine = await createBooster(p.id, { name: "A" });
+    const theirs = await createBooster(other.id, { name: "B" });
+
+    await redirectOf(actions.createReview({}, form({ ...reviewFields, providerId: p.id, boosterId: mine.id })));
+    expect((await db.select().from(schema.posts))[0].boosterId).toBe(mine.id);
+
+    const result = await actions.createReview({}, form({ ...reviewFields, providerId: p.id, boosterId: theirs.id }));
+    expect(result.error).toMatch(/không thuộc/);
+  });
+
+  it("rejects an unreadable price", async () => {
+    signInAs(await createUser());
+    const p = await createProvider();
+    const result = await actions.createReview({}, form({ ...reviewFields, providerId: p.id, newBoosterName: "Hưng", newBoosterPrice: "rẻ lắm" }));
+    expect(result.error).toMatch(/Giá\/giờ không hợp lệ/);
+    expect(await db.select().from(schema.posts)).toHaveLength(0);
+  });
+
+  it("only the provider's members (and staff) manage its boosters", async () => {
+    const p = await createProvider({ slug: "team-b" });
+    signInAs(await createUser());
+    expect((await actions.addBooster({}, form({ slug: "team-b", name: "Lạ" }))).error).toMatch(/không quản lý/);
+
+    const owner = signInAs(await createUser());
+    await db.insert(schema.providerMembers).values({ providerId: p.id, userId: owner.id });
+    expect(await actions.addBooster({}, form({ slug: "team-b", name: "Minh", pricePerHour: "80.000" }))).toEqual({});
+    expect(await actions.addBooster({}, form({ slug: "team-b", name: "Tuấn", pricePerHour: "150k" }))).toEqual({});
+    let [after] = await db.select().from(schema.providers).where(eq(schema.providers.id, p.id));
+    expect(after).toMatchObject({ priceMin: 80000, priceMax: 150000 });
+
+    const [minh] = await db.select().from(schema.boosters).where(eq(schema.boosters.name, "Minh"));
+    await actions.updateBooster(form({ boosterId: minh.id, name: "Minh Pro", pricePerHour: "100k" }));
+    await actions.updateBooster(form({ boosterId: (await db.select().from(schema.boosters).where(eq(schema.boosters.name, "Tuấn")))[0].id, intent: "remove" }));
+    [after] = await db.select().from(schema.providers).where(eq(schema.providers.id, p.id));
+    expect(after).toMatchObject({ priceMin: 100000, priceMax: 100000 });
+    expect((await db.select().from(schema.boosters).where(eq(schema.boosters.id, minh.id)))[0].name).toBe("Minh Pro");
+  });
+
+  it("merging providers moves their boosters, numbering clashing slugs", async () => {
+    const main = await createProvider({ slug: "main" });
+    const dup = await createProvider({ slug: "dup" });
+    await createBooster(main.id, { name: "Hưng", slug: "hung" });
+    await createBooster(dup.id, { name: "Hưng", slug: "hung" });
+    await createBooster(dup.id, { name: "Lan", slug: "lan" });
+
+    signInAs(await createUser({ role: "admin" }));
+    await redirectOf(actions.mergeProviders(form({ fromSlug: "dup", intoSlug: "main" })));
+
+    const slugs = (await db.select().from(schema.boosters).where(eq(schema.boosters.providerId, main.id))).map((b) => b.slug).sort();
+    expect(slugs).toEqual(["hung", "hung-2", "lan"]);
+  });
+});
+
+describe("AI summary trigger", () => {
+  it("schedules a summary refresh after a review is posted or hidden", async () => {
+    signInAs(await createUser());
+    await redirectOf(actions.createReview({}, form({ ...reviewFields, newProviderName: "Team C" })));
+    expect(afterCalls).toHaveLength(1);
+
+    const [post] = await db.select().from(schema.posts);
+    const [report] = await db
+      .insert(schema.reports)
+      .values({ reporterId: current.user!.id, targetType: "post", targetId: post.id, reason: "Spam" })
+      .returning();
+    signInAs(await createUser({ role: "admin" }));
+    await actions.resolveReport(form({ reportId: report.id, decision: "hide" }));
+    expect(afterCalls).toHaveLength(2);
   });
 });

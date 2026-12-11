@@ -33,3 +33,15 @@ export async function createPost(
     .returning();
   return row;
 }
+
+export async function createBooster(
+  providerId: number,
+  overrides: Partial<typeof schema.boosters.$inferInsert> & { name: string },
+) {
+  const i = next();
+  const [row] = await db
+    .insert(schema.boosters)
+    .values({ providerId, slug: `booster-${i}`, ...overrides })
+    .returning();
+  return row;
+}

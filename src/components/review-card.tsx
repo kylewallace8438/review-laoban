@@ -14,6 +14,7 @@ export type ReviewCardData = {
   commentCount: number;
   createdAt: Date;
   authorName: string;
+  boosterName: string | null;
   provider: { name: string; slug: string; status: string };
 };
 
@@ -32,7 +33,8 @@ export function ReviewCard({ review, showProvider = true }: { review: ReviewCard
       </Link>
       <div className="mt-1 text-sm text-muted">
         <span className="text-amber-500">{stars(review.rating)}</span> ·{" "}
-        {review.recommend ? "Nên dùng" : "Không nên dùng"} · {review.authorName} · {formatDate(review.createdAt)}
+        {review.recommend ? "Nên dùng" : "Không nên dùng"}
+        {review.boosterName && <> · Người kéo: {review.boosterName}</>} · {review.authorName} · {formatDate(review.createdAt)}
       </div>
       {(review.pros.length > 0 || review.cons.length > 0) && (
         <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">

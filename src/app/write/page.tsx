@@ -2,7 +2,7 @@ import { asc, eq, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { db, schema } from "@/db";
-import { findProviderBySlug } from "@/lib/providers";
+import { findProviderBySlug, listBoosters } from "@/lib/providers";
 import { uploadsEnabled, MAX_IMAGES_PER_POST } from "@/lib/r2";
 import { requireUser } from "@/lib/session";
 import { Turnstile } from "@/components/turnstile";
@@ -30,7 +30,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
         .where(eq(schema.providerCategories.providerId, provider.id))
     : [];
 
-  const [categories, tags] = await Promise.all([
+  const [categories, tags, boosters] = await Promise.all([
     db.select().from(schema.categories).orderBy(asc(schema.categories.name)),
     db
       .select()
@@ -41,6 +41,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
           : isNull(schema.tags.categoryId),
       )
       .orderBy(asc(schema.tags.label)),
+    provider ? listBoosters(provider.id) : Promise.resolve([]),
   ]);
 
   return (
@@ -48,6 +49,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
       <h1 className="text-2xl font-bold">Viết review</h1>
       <ReviewForm
         provider={provider ? { id: provider.id, name: provider.name, slug: provider.slug, status: provider.status } : null}
+        boosters={boosters.map((b) => ({ id: b.id, name: b.name, pricePerHour: b.pricePerHour }))}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         tags={tags.map((t) => ({ id: t.id, label: t.label, kind: t.kind }))}
         uploadsEnabled={uploadsEnabled}

@@ -1,24 +1,17 @@
 // Seeds starter categories and quick pro/con tags. Safe to re-run.
 //   npm run db:seed                                  (local)
-//   docker compose exec app node scripts/seed.mjs    (production)
+//   docker compose exec app_blue node scripts/seed.mjs   (production: use the live color)
 import postgres from "postgres";
 
+// Delta Force carry services. Edit freely: the seed only adds what's missing.
 const CATEGORIES = [
-  ["Internet & viễn thông", "internet-vien-thong"],
-  ["Ngân hàng & ví điện tử", "ngan-hang-vi-dien-tu"],
-  ["Giao hàng & vận chuyển", "giao-hang-van-chuyen"],
-  ["Sửa chữa & điện lạnh", "sua-chua-dien-lanh"],
-  ["Dọn dẹp & giúp việc", "don-dep-giup-viec"],
-  ["Y tế & phòng khám", "y-te-phong-kham"],
-  ["Giáo dục & gia sư", "giao-duc-gia-su"],
-  ["Spa & làm đẹp", "spa-lam-dep"],
-  ["Du lịch & lưu trú", "du-lich-luu-tru"],
-  ["Bảo hiểm", "bao-hiem"],
-  ["Phần mềm & ứng dụng", "phan-mem-ung-dung"],
+  ["Kéo phó bản (Operations)", "keo-pho-ban"],
+  ["Kéo rank (Warfare)", "keo-rank"],
+  ["Hướng dẫn / coaching", "huong-dan"],
 ];
 
-const PROS = ["Đúng giờ", "Giá hợp lý", "Nhân viên nhiệt tình", "Chất lượng tốt", "Hỗ trợ nhanh", "Minh bạch chi phí"];
-const CONS = ["Trễ hẹn", "Phát sinh chi phí", "Thái độ kém", "Chất lượng kém", "Hỗ trợ chậm", "Bảo hành kém"];
+const PROS = ["Kéo nhanh", "Loot nhiều", "Chơi giỏi", "Đúng giờ", "Thân thiện", "Giá hợp lý", "Hướng dẫn tận tình"];
+const CONS = ["Chết nhiều", "Mất đồ", "Trễ hẹn", "Thái độ kém", "Hét giá", "Bỏ giữa chừng"];
 
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
 

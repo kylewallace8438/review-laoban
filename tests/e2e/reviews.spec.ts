@@ -14,8 +14,12 @@ test("write a review for a new provider, then find it by searching without accen
   const stamp = Date.now();
   const provider = `Điện lạnh Thử Nghiệm ${stamp}`;
   await page.goto("/write");
-  await page.getByPlaceholder(/Tên dịch vụ/).fill(provider);
+  await page.getByPlaceholder(/Tên nơi cung cấp/).fill(provider);
   await expect(page.getByText("Chưa có trong hệ thống: sẽ tạo trang mới.")).toBeVisible();
+  // A new provider has no boosters yet: add the one who did the carry, with their price.
+  await page.locator("fieldset", { hasText: "Người kéo" }).locator("select").selectOption("new");
+  await page.getByPlaceholder("Tên / nickname người kéo").fill("Hưng Bắn Tỉa");
+  await page.getByPlaceholder(/Giá\/giờ, vd 120k/).fill("120k");
   await page.getByPlaceholder("Tóm tắt trải nghiệm của bạn").fill("Thợ đến đúng giờ, nạp gas nhanh");
   await page.locator('select[name="rating"]').selectOption("4");
   await page.locator('textarea[name="pros"]').fill("Đúng giờ\nGiá hợp lý");
@@ -27,6 +31,7 @@ test("write a review for a new provider, then find it by searching without accen
   await expect(page).toHaveURL(`/p/dien-lanh-thu-nghiem-${stamp}/tho-den-dung-gio-nap-gas-nhanh`);
   await expect(page.getByRole("heading", { name: "Thợ đến đúng giờ, nạp gas nhanh" })).toBeVisible();
   await expect(page.getByText("+ Đúng giờ")).toBeVisible();
+  await expect(page.getByText("Người kéo: Hưng Bắn Tỉa · 120.000đ/giờ")).toBeVisible();
   await expect(page.getByText("− Bảo hành chậm")).toBeVisible();
 
   // Comment and mark helpful.
@@ -41,6 +46,8 @@ test("write a review for a new provider, then find it by searching without accen
   await expect(page.getByRole("heading", { name: new RegExp(provider) })).toBeVisible();
   await expect(page.getByText("★ 4.0 · 1 review · 100% nên dùng")).toBeVisible();
   await expect(page).toHaveURL(`/p/dien-lanh-thu-nghiem-${stamp}`);
+  await expect(page.getByText("120.000đ/giờ").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Người kéo (1)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Đây là doanh nghiệp của bạn?" })).toBeVisible();
 
   // Search without accents finds both the provider and the review.

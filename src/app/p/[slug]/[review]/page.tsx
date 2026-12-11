@@ -5,22 +5,29 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { addComment, reportContent, toggleHelpful } from "@/app/actions";
 import { db, schema } from "@/db";
-import { formatDate, stars } from "@/lib/format";
+import { formatDate, formatPrice, stars } from "@/lib/format";
 import { providerPath, reviewPath } from "@/lib/paths";
 import { imageUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 
-const { posts, providers, user, comments, postImages, votes } = schema;
+const { posts, providers, user, comments, postImages, votes, boosters } = schema;
 
 // Review slugs are unique site-wide, so the review is found by its own slug. The
 // provider part of the URL is only checked afterwards and redirected when stale
 // (provider renamed, or the review moved by a merge).
 async function getReview(reviewSlug: string) {
   const [row] = await db
-    .select({ post: posts, provider: providers, authorName: user.name, authorImage: user.image })
+    .select({
+      post: posts,
+      provider: providers,
+      authorName: user.name,
+      authorImage: user.image,
+      booster: { name: boosters.name, slug: boosters.slug, pricePerHour: boosters.pricePerHour },
+    })
     .from(posts)
     .innerJoin(providers, eq(providers.id, posts.providerId))
     .innerJoin(user, eq(user.id, posts.userId))
+    .leftJoin(boosters, eq(boosters.id, posts.boosterId))
     .where(and(eq(posts.slug, reviewSlug), eq(posts.hidden, false)));
   return row ?? null;
 }
@@ -88,6 +95,15 @@ async function ReviewContent({ params, searchParams }: PageProps<"/p/[slug]/[rev
           <span className="text-amber-500">{stars(post.rating)}</span> · {post.recommend ? "Nên dùng" : "Không nên dùng"} ·{" "}
           {review.authorName} · {formatDate(post.createdAt)}
         </p>
+        {review.booster?.name && (
+          <p className="text-sm">
+            Người kéo:{" "}
+            <Link href={`${providerPath(provider.slug)}?nguoi-keo=${review.booster.slug}#reviews`} className="font-medium underline">
+              {review.booster.name}
+            </Link>
+            {review.booster.pricePerHour ? ` · ${formatPrice(review.booster.pricePerHour)}/giờ` : ""}
+          </p>
+        )}
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2">

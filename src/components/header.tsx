@@ -10,8 +10,11 @@ export function Header() {
           Review Lão Bản
         </Link>
         <form action="/search" className="flex-1">
-          <input name="q" placeholder="Tìm dịch vụ, nhà cung cấp…" className="input" />
+          <input name="q" placeholder="Tìm nơi kéo, người kéo…" className="input" />
         </form>
+        <Link href="/dich-vu" className="text-sm whitespace-nowrap hover:underline">
+          Danh sách
+        </Link>
         <Link href="/write" className="btn whitespace-nowrap">
           Viết review
         </Link>
