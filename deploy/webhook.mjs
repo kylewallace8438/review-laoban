@@ -3,7 +3,7 @@
 // GitHub sends a "workflow_run" event when CI finishes. A verified event for a
 // successful CI run on main starts deploy.sh with that commit. Deploys run one at
 // a time; if more arrive meanwhile, only the newest is deployed next.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { deployDecision, verifySignature } from "./webhook-lib.mjs";
@@ -101,4 +101,14 @@ createServer((req, res) => {
     startDeploy(decision.sha);
     send(res, 202, { ok: true, deploy: true, sha: decision.sha });
   });
-}).listen(config.port, () => log(`webhook receiver listening on :${config.port} for ${config.repository}@${config.branch}`));
+}).listen(config.port, () => {
+  log(`webhook receiver listening on :${config.port} for ${config.repository}@${config.branch}`);
+  // On start (first install, reboot, after `docker compose down`), make sure the
+  // checked-out commit is live. A no-op when it already is.
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: config.stackDir, encoding: "utf8" }).trim();
+    startDeploy(head);
+  } catch (e) {
+    log(`could not read the checked-out commit: ${e.message}`);
+  }
+});

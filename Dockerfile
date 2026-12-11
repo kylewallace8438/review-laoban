@@ -12,6 +12,10 @@ COPY . .
 # NEXT_PUBLIC_* values are inlined into the browser bundle at build time.
 ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=""
 ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY
+# Version-skew protection: pages loaded from an older deployment do a full reload
+# instead of mixing versions, and 'use cache' entries are scoped per deployment.
+ARG GIT_SHA=dev
+ENV NEXT_DEPLOYMENT_ID=$GIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

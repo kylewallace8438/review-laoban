@@ -1,0 +1,18 @@
+# Internal proxy between Cloudflare Tunnel and the app. It always sends traffic to
+# exactly one app color (blue or green); deploy.sh switches colors with a graceful
+# reload once the new one is healthy, so users never hit a stopped container.
+{
+	admin localhost:2019
+	auto_https off
+	# Requests in flight when the config switches finish on the old color.
+	grace_period 30s
+}
+
+:80 {
+	route {
+		# Written by deploy/deploy.sh: "reverse_proxy app_blue:3000" or app_green.
+		# Missing before the first deploy, which leaves the fallback below.
+		import /srv/state/upstream*.caddy
+		respond "Đang khởi động, vui lòng thử lại sau giây lát." 503
+	}
+}
