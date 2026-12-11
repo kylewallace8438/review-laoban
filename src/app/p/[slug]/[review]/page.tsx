@@ -9,6 +9,8 @@ import { formatDate, formatPrice, stars } from "@/lib/format";
 import { providerPath, reviewPath } from "@/lib/paths";
 import { imageUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { Notice } from "@/components/notice";
 
 const { posts, providers, user, comments, postImages, votes, boosters } = schema;
 
@@ -84,12 +86,15 @@ async function ReviewContent({ params, searchParams }: PageProps<"/p/[slug]/[rev
 
   return (
     <article className="space-y-6">
-      {query.reported && <p className="rounded-lg bg-card p-3 text-sm">Cảm ơn bạn đã báo cáo. Quản trị viên sẽ xem xét.</p>}
+      {query.reported && <Notice title="Đã gửi báo cáo">Cảm ơn bạn. Quản trị viên sẽ xem xét nội dung này.</Notice>}
 
       <header className="space-y-1">
-        <Link href={providerPath(provider.slug)} className="font-semibold text-accent">
-          {provider.name} {provider.status === "verified" && "✓"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={providerPath(provider.slug)} className="font-semibold text-accent-ink hover:underline">
+            {provider.name}
+          </Link>
+          {provider.status === "verified" && <VerifiedBadge />}
+        </div>
         <h1 className="text-2xl font-bold">{post.title}</h1>
         <p className="text-sm text-muted">
           <span className="text-amber-500">{stars(post.rating)}</span> · {post.recommend ? "Nên dùng" : "Không nên dùng"} ·{" "}
@@ -175,10 +180,10 @@ async function ReviewContent({ params, searchParams }: PageProps<"/p/[slug]/[rev
 
 function Comment({ authorName, isOfficial, body, createdAt }: { authorName: string; isOfficial: boolean; body: string; createdAt: Date }) {
   return (
-    <div className={`rounded-lg p-3 text-sm ${isOfficial ? "border border-accent bg-card" : "bg-card"}`}>
+    <div className={`rounded-lg p-3 text-sm ${isOfficial ? "border border-accent-ink bg-card" : "bg-card"}`}>
       <div className="mb-1 text-xs text-muted">
         <span className="font-semibold text-foreground">{authorName}</span>
-        {isOfficial && <span className="ml-1 text-accent">✓ Phản hồi chính thức</span>} · {formatDate(createdAt)}
+        {isOfficial && <span className="ml-1 text-accent-ink">✓ Phản hồi chính thức</span>} · {formatDate(createdAt)}
       </div>
       <p className="whitespace-pre-line">{body}</p>
     </div>

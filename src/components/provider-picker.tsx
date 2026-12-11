@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { VerifiedBadge } from "@/components/verified-badge";
 
 export type Suggestion = { id: number | string; name: string; slug: string; status: string };
 
@@ -71,7 +72,7 @@ export function ProviderPicker({
                   onSelect?.(r);
                 }}
               >
-                {r.name} {r.status === "verified" && "✓"}
+                {r.name} {r.status === "verified" && <VerifiedBadge />}
               </button>
             </li>
           ))}

@@ -6,6 +6,7 @@ import { SignInButtons } from "@/components/provider-buttons";
 import { enabledProviders } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 import { getSession } from "@/lib/session";
+import { Notice } from "@/components/notice";
 
 export const metadata: Metadata = { title: "Đăng nhập" };
 
@@ -27,9 +28,9 @@ async function SignIn({ searchParams }: PageProps<"/sign-in">) {
   return (
     <div className="space-y-4">
       {error && (
-        <p className="rounded-lg bg-card p-3 text-sm text-bad">
-          Liên kết xác nhận đã hết hạn hoặc không hợp lệ. Hãy đăng nhập để nhận liên kết mới.
-        </p>
+        <Notice tone="error" title="Liên kết xác nhận đã hết hạn hoặc không hợp lệ">
+          Hãy đăng nhập để nhận liên kết mới.
+        </Notice>
       )}
       <EmailSignInForm next={target} />
       {enabledProviders.length > 0 && (

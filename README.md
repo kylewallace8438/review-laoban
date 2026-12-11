@@ -25,13 +25,15 @@ Built to run on Cloudflare's free tier plus one small server (a home server here
 ## Features
 
 - **Reviews**: title, provider, 1–5 rating, recommend yes/no, pros and cons lists, quick pro/con tags, details, up to 6 photos
-- **Providers**: pages are created by users while writing a review (`unclaimed`) or claimed by the business; rating, review count, recommend %, price range per hour, reviews in the last 30 days and most-mentioned tags are shown at the top
+- **Providers**: pages are created by users while writing a review (`unclaimed`) or claimed by the business; rating, review count, recommend %, the provider's own price (per hour or per match), its boosters' price range per hour, its contacts (any number of platform + value pairs, e.g. Zalo, Discord), reviews in the last 30 days and most-mentioned tags are shown at the top
 - **Boosters**: each provider lists its boosters (người kéo) with their own price per hour, rating and review count. Reviewers pick the booster who carried them, or add a new one with the price they paid; verified owners manage the list. Clicking a booster shows only reviews about them
 - **AI pros/cons summary**: once a provider has 3 reviews, its latest reviews (up to 60) are sent to Cloudflare Workers AI (free daily allocation, no credit card) and a short pros paragraph and cons paragraph is stored and shown on the page. It refreshes in the background after every 3 new or hidden reviews; staff can regenerate it. Off without `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`
-- **Browse** (`/dich-vu`): all providers sorted by reputation (rating weighted by review count), popularity (reviews in the last 30 days) or lowest price, with a max-price-per-hour filter
-- **Verified accounts**: claim → admin checks proof by hand → ✓ badge, profile editing, and "official reply" label on comments. Businesses can't edit or delete reviews.
+- **Browse** (`/dich-vu`): all providers sorted by reputation (rating weighted by review count), popularity (reviews in the last 30 days) or lowest price, with a max-price filter per hour or per match (`don-vi=gio|tran`). Per hour counts the cheaper of the provider's hourly price and its cheapest booster; per match counts only per-match prices
+- **Provider area** (`/nha-cung-cap`): a carry business signs in with a normal account and creates its own page (name, contacts, price per hour or per match, services). It owns the page at once (profile, boosters, prices) while the page shows "Chờ xác minh"; admins are to be notified of new pages (not built yet) and give the verified badge. "Trang dịch vụ của tôi" in the avatar menu lists the user's pages
+- **Verified accounts**: claim → admin checks proof by hand → "Đã xác minh" badge, profile editing, and "official reply" label on comments (verified pages only). Businesses can't edit or delete reviews.
 - **Search**: providers, boosters and reviews, accent-insensitive ("hung ban tia" finds "Hưng Bắn Tỉa"), typo-tolerant provider autocomplete, sort and price filters, verified-only filter
 - **Accounts**: email sign-up with verification link, password reset, and linking Google, Facebook and Zalo to one account from `/account`. Google/Facebook users can add a password from `/account` too
+- **Live chat and bug reports**: Crisp chat widget (free plan, no credit card) when `CRISP_WEBSITE_ID` is set, read at runtime so no rebuild is needed. Signed-in users appear in Crisp with their name and email (not Zalo placeholder emails); signing out resets the conversation. A "Báo cáo lỗi" button (bottom-left, for everyone) opens the chat and sends "Báo cáo lỗi Review Lão Bản" with the current page URL attached
 - **Moderation** (`/admin`): approve or reject claims, hide reported reviews and comments, merge duplicate provider pages
 
 ## Local development
@@ -109,4 +111,5 @@ src/lib/            auth, Zalo provider, R2 uploads, queries, helpers
 drizzle/            SQL migrations
 scripts/            migrate, seed, make-admin (plain Node, also run in the container)
 deploy/             home-server deploy script (run by the CI deploy job)
+docs/               design references, e.g. the Delta Force color palette (docs/delta-force-brand.md)
 ```

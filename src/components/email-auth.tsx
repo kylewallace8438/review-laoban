@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Turnstile } from "./turnstile";
+import { Notice } from "@/components/notice";
 
 const ERRORS: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "Email hoặc mật khẩu không đúng.",
@@ -71,7 +72,7 @@ export function EmailSignInForm({ next }: { next: string }) {
       <input name="email" type="email" required autoComplete="email" placeholder="Email" className="input" />
       <input name="password" type="password" required autoComplete="current-password" placeholder="Mật khẩu" className="input" />
       <Turnstile />
-      {s.error && <p className="text-sm text-bad">{s.error}</p>}
+      {s.error && <Notice tone="error">{s.error}</Notice>}
       <button className="btn w-full justify-center" disabled={s.pending}>
         {s.pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
@@ -106,8 +107,9 @@ export function EmailSignUpForm({ next }: { next: string }) {
         name: String(data.get("name")).trim(),
         email: String(data.get("email")).trim(),
         password: String(data.get("password")),
-        // Where the verification link lands; the user is signed in by then.
-        callbackURL: next,
+        // The verification link signs the user in and always lands on the home page,
+        // even when sign-up started from a page that needs an account (e.g. /write).
+        callbackURL: "/",
       },
       { headers: captchaHeaders(form) },
     );
@@ -123,13 +125,10 @@ export function EmailSignUpForm({ next }: { next: string }) {
 
   if (s.done) {
     return (
-      <div className="space-y-2 rounded-xl border border-line p-4">
-        <p className="font-semibold">Kiểm tra hộp thư của bạn</p>
-        <p className="text-sm text-muted">
-          Chúng tôi đã gửi liên kết xác nhận tới <span className="text-foreground">{email}</span>. Bấm vào liên kết để kích hoạt tài
-          khoản. Nhớ kiểm tra cả thư mục Spam.
-        </p>
-      </div>
+      <Notice title="Kiểm tra hộp thư của bạn">
+        Chúng tôi đã gửi liên kết xác nhận tới <span className="text-foreground">{email}</span>. Bấm vào liên kết để kích hoạt tài
+        khoản. Nhớ kiểm tra cả thư mục Spam.
+      </Notice>
     );
   }
 
@@ -140,7 +139,7 @@ export function EmailSignUpForm({ next }: { next: string }) {
       <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="Mật khẩu (ít nhất 8 ký tự)" className="input" />
       <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Nhập lại mật khẩu" className="input" />
       <Turnstile />
-      {s.error && <p className="text-sm text-bad">{s.error}</p>}
+      {s.error && <Notice tone="error">{s.error}</Notice>}
       <button className="btn w-full justify-center" disabled={s.pending}>
         {s.pending ? "Đang tạo…" : "Tạo tài khoản"}
       </button>
@@ -176,16 +175,16 @@ export function ForgotPasswordForm() {
 
   if (s.done) {
     return (
-      <p className="rounded-xl border border-line p-4 text-sm">
+      <Notice title="Đã gửi yêu cầu">
         Nếu email này có tài khoản, chúng tôi đã gửi liên kết đặt lại mật khẩu. Hãy kiểm tra hộp thư (và thư mục Spam).
-      </p>
+      </Notice>
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <input name="email" type="email" required autoComplete="email" placeholder="Email của bạn" className="input" />
-      {s.error && <p className="text-sm text-bad">{s.error}</p>}
+      {s.error && <Notice tone="error">{s.error}</Notice>}
       <button className="btn w-full justify-center" disabled={s.pending}>
         {s.pending ? "Đang gửi…" : "Gửi liên kết đặt lại"}
       </button>
@@ -216,12 +215,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   if (s.done) {
     return (
-      <p className="rounded-xl border border-line p-4 text-sm">
-        Đã đặt mật khẩu mới.{" "}
+      <Notice title="Đã đặt mật khẩu mới">
         <Link href="/sign-in" className="underline">
           Đăng nhập
-        </Link>
-      </p>
+        </Link>{" "}
+        bằng mật khẩu vừa đặt.
+      </Notice>
     );
   }
 
@@ -229,7 +228,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <form onSubmit={onSubmit} className="space-y-3">
       <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="Mật khẩu mới (ít nhất 8 ký tự)" className="input" />
       <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Nhập lại mật khẩu mới" className="input" />
-      {s.error && <p className="text-sm text-bad">{s.error}</p>}
+      {s.error && <Notice tone="error">{s.error}</Notice>}
       <button className="btn w-full justify-center" disabled={s.pending}>
         {s.pending ? "Đang lưu…" : "Đặt mật khẩu"}
       </button>

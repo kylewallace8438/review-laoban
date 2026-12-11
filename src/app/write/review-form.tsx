@@ -4,6 +4,8 @@ import { useActionState, useState, type ReactNode } from "react";
 import { createReview, type FormState } from "@/app/actions";
 import { BoosterPicker, type BoosterOption } from "@/components/booster-picker";
 import { ProviderPicker } from "@/components/provider-picker";
+import { SegmentedChoice, ToggleChip } from "@/components/choice";
+import { Notice } from "@/components/notice";
 
 type Props = {
   provider: { id: number; name: string; slug: string; status: string } | null;
@@ -64,12 +66,14 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
         </label>
         <fieldset className="space-y-1">
           <legend className="font-medium">Bạn có khuyên dùng?</legend>
-          <label className="mr-4">
-            <input type="radio" name="recommend" value="yes" defaultChecked /> Có
-          </label>
-          <label>
-            <input type="radio" name="recommend" value="no" /> Không
-          </label>
+          <SegmentedChoice
+            name="recommend"
+            defaultValue="yes"
+            options={[
+              { value: "yes", label: "Có", tone: "good" },
+              { value: "no", label: "Không", tone: "bad" },
+            ]}
+          />
         </fieldset>
       </div>
 
@@ -87,14 +91,20 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
       {tags.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="font-medium">Chọn nhanh</legend>
-          <div className="flex flex-wrap gap-2 text-sm">
-            {tags.map((t) => (
-              <label key={t.id} className={`rounded-full border border-line px-3 py-1 ${t.kind === "pro" ? "text-good" : "text-bad"}`}>
-                <input type="checkbox" name="tagIds" value={t.id} className="mr-1" />
-                {t.label}
-              </label>
-            ))}
-          </div>
+          {/* Pros first (green), then cons (red), each kind on its own row. */}
+          {(["pro", "con"] as const).map((kind) => {
+            const ofKind = tags.filter((t) => t.kind === kind);
+            if (ofKind.length === 0) return null;
+            return (
+              <div key={kind} className="flex flex-wrap gap-2">
+                {ofKind.map((t) => (
+                  <ToggleChip key={t.id} name="tagIds" value={t.id} tone={kind === "pro" ? "good" : "bad"}>
+                    {t.label}
+                  </ToggleChip>
+                ))}
+              </div>
+            );
+          })}
         </fieldset>
       )}
 
@@ -112,7 +122,7 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
 
       {turnstile}
 
-      {state.error && <p className="text-sm text-bad">{state.error}</p>}
+      {state.error && <Notice tone="error">{state.error}</Notice>}
       <button className="btn" disabled={pending}>
         {pending ? "Đang đăng…" : "Đăng review"}
       </button>

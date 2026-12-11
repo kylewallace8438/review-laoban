@@ -22,6 +22,20 @@
       "when": 1796896145084,
       "tag": "0002_boosters_ai_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796977989028,
+      "tag": "0003_provider_contacts_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796977993986,
+      "tag": "0004_drop_provider_contact",
+      "breakpoints": true
     }
   ]
 }

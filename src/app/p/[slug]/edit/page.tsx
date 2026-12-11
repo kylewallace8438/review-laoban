@@ -4,6 +4,8 @@ import { updateBooster, updateProviderProfile } from "@/app/actions";
 import { formatPrice } from "@/lib/format";
 import { findProviderBySlug, isProviderMember, listBoosters } from "@/lib/providers";
 import { requireUser } from "@/lib/session";
+import { Notice } from "@/components/notice";
+import { BasePriceFields, ContactFields } from "@/components/provider-fields";
 import { AddBoosterForm } from "./add-booster-form";
 
 export default function EditProviderPage(props: PageProps<"/p/[slug]/edit">) {
@@ -14,8 +16,9 @@ export default function EditProviderPage(props: PageProps<"/p/[slug]/edit">) {
   );
 }
 
-async function EditForm({ params }: PageProps<"/p/[slug]/edit">) {
+async function EditForm({ params, searchParams }: PageProps<"/p/[slug]/edit">) {
   const { slug } = await params;
+  const { loi } = await searchParams;
   const user = await requireUser(`/p/${slug}/edit`);
   const provider = await findProviderBySlug(slug);
   if (!provider) notFound();
@@ -27,6 +30,7 @@ async function EditForm({ params }: PageProps<"/p/[slug]/edit">) {
       <form action={updateProviderProfile} className="space-y-4">
         <h1 className="text-2xl font-bold">Sửa thông tin: {provider.name}</h1>
         <input type="hidden" name="slug" value={provider.slug} />
+        {loi === "gia" && <Notice tone="error">Giá không hợp lệ. Ví dụ: 120000 hoặc 120k. Thông tin chưa được lưu.</Notice>}
         <label className="block space-y-1">
           <span className="font-medium">Dịch vụ cung cấp</span>
           <textarea name="servicesText" rows={5} className="input" defaultValue={provider.servicesText ?? ""} placeholder="Ví dụ: kéo Đập Zero, Brakkesh, Space City; kéo rank; nhận theo giờ hoặc theo trận" />
@@ -43,10 +47,8 @@ async function EditForm({ params }: PageProps<"/p/[slug]/edit">) {
           <span className="font-medium">Website</span>
           <input name="website" className="input" defaultValue={provider.website ?? ""} />
         </label>
-        <label className="block space-y-1">
-          <span className="font-medium">Liên hệ (Zalo, hotline…)</span>
-          <input name="contact" className="input" defaultValue={provider.contact ?? ""} />
-        </label>
+        <ContactFields defaultContacts={provider.contacts} />
+        <BasePriceFields price={provider.basePrice} unit={provider.basePriceUnit} />
         <p className="text-sm text-muted">Doanh nghiệp không thể sửa hoặc xóa review của người dùng, nhưng có thể trả lời chính thức trong từng review.</p>
         <button className="btn">Lưu</button>
       </form>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProviderCard } from "@/components/provider-card";
-import { ProviderFilters, parseProviderSort } from "@/components/provider-filters";
+import { ProviderFilters, parsePriceUnit, parseProviderSort } from "@/components/provider-filters";
 import { ReviewCard } from "@/components/review-card";
 import { parsePrice } from "@/lib/format";
 import { findProviders, searchReviews } from "@/lib/queries";
@@ -25,9 +25,10 @@ async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParam
   const sort = parseProviderSort(params.sort, "relevance");
   const maxPriceText = String(params.gia ?? "");
   const maxPrice = parsePrice(maxPriceText);
+  const priceUnit = parsePriceUnit(params["don-vi"]);
 
   const [providers, reviews] = await Promise.all([
-    findProviders({ q, sort, maxPrice, verifiedOnly: verified }),
+    findProviders({ q, sort, maxPrice, priceUnit, verifiedOnly: verified }),
     searchReviews(q),
   ]);
 
@@ -38,7 +39,7 @@ async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParam
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Nơi cung cấp</h2>
-          <ProviderFilters action="/search" q={q} sort={sort} maxPrice={maxPriceText} verified={verified} allowRelevance />
+          <ProviderFilters action="/search" q={q} sort={sort} maxPrice={maxPriceText} priceUnit={priceUnit} verified={verified} allowRelevance />
         </div>
         {providers.length === 0 ? (
           <p className="text-sm text-muted">Không tìm thấy. Bạn có thể tạo trang mới khi viết review.</p>

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { auth } from "./auth";
 
 // Better Auth hands back bigint ids as strings ("42"); the app's tables use numbers.
@@ -7,10 +8,11 @@ function withNumericId<T extends { user: { id: string } }>(session: T) {
   return { ...session, user: { ...session.user, id: Number(session.user.id) } };
 }
 
-export async function getSession() {
+/** The signed-in session, looked up once per request however many components ask (header, chat, page). */
+export const getSession = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
   return session ? withNumericId(session) : null;
-}
+});
 
 export async function requireUser(returnTo = "/") {
   const session = await getSession();
