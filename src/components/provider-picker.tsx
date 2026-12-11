@@ -2,13 +2,19 @@
 
 import { useEffect, useState } from "react";
 
-type Suggestion = { id: number | string; name: string; slug: string; status: string };
+export type Suggestion = { id: number | string; name: string; slug: string; status: string };
 
 /**
  * Pick an existing provider, or type a new name. Submits either `providerId`
- * or `newProviderName`.
+ * or `newProviderName`. `onSelect` reports the picked provider (null while typing).
  */
-export function ProviderPicker({ initial }: { initial?: Suggestion | null }) {
+export function ProviderPicker({
+  initial,
+  onSelect,
+}: {
+  initial?: Suggestion | null;
+  onSelect?: (provider: Suggestion | null) => void;
+}) {
   const [query, setQuery] = useState(initial?.name ?? "");
   const [selected, setSelected] = useState<Suggestion | null>(initial ?? null);
   const [results, setResults] = useState<Suggestion[]>([]);
@@ -37,10 +43,11 @@ export function ProviderPicker({ initial }: { initial?: Suggestion | null }) {
         className="input"
         value={query}
         required
-        placeholder="Tên dịch vụ / nhà cung cấp, ví dụ: Điện lạnh Hùng Phát"
+        placeholder="Tên nơi cung cấp, ví dụ: Team Kéo Đập Zero"
         onChange={(e) => {
           setQuery(e.target.value);
           setSelected(null);
+          onSelect?.(null);
         }}
       />
       {selected ? (
@@ -49,7 +56,7 @@ export function ProviderPicker({ initial }: { initial?: Suggestion | null }) {
         <input type="hidden" name="newProviderName" value={query} />
       )}
       <p className="mt-1 text-xs text-muted">
-        {selected ? "Đã chọn nhà cung cấp có sẵn." : query.trim() ? "Chưa có trong hệ thống: sẽ tạo trang mới." : ""}
+        {selected ? "Đã chọn nơi cung cấp có sẵn." : query.trim() ? "Chưa có trong hệ thống: sẽ tạo trang mới." : ""}
       </p>
       {visibleResults.length > 0 && (
         <ul className="absolute z-10 mt-1 w-full rounded-lg border border-line bg-background shadow">
@@ -61,6 +68,7 @@ export function ProviderPicker({ initial }: { initial?: Suggestion | null }) {
                 onClick={() => {
                   setSelected(r);
                   setQuery(r.name);
+                  onSelect?.(r);
                 }}
               >
                 {r.name} {r.status === "verified" && "✓"}

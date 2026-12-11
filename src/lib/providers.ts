@@ -1,9 +1,13 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { nextFreeSlug, slugify } from "./slug";
 
-const { posts, providers, providerMembers } = schema;
+const { posts, providers, providerMembers, boosters } = schema;
 
-/** Recomputes the cached rating / count / recommend % shown on provider pages. */
+/**
+ * Recomputes the cached numbers shown on provider pages: rating, review count and
+ * recommend % (provider and each booster), and the price range of active boosters.
+ */
 export async function refreshProviderStats(providerId: number) {
   await db
     .update(providers)
@@ -11,8 +15,49 @@ export async function refreshProviderStats(providerId: number) {
       reviewCount: sql`(SELECT count(*) FROM ${posts} WHERE ${posts.providerId} = ${providerId} AND NOT ${posts.hidden})`,
       ratingAvg: sql`(SELECT round(avg(${posts.rating}), 2) FROM ${posts} WHERE ${posts.providerId} = ${providerId} AND NOT ${posts.hidden})`,
       recommendPct: sql`(SELECT round(100.0 * count(*) FILTER (WHERE ${posts.recommend}) / nullif(count(*), 0)) FROM ${posts} WHERE ${posts.providerId} = ${providerId} AND NOT ${posts.hidden})`,
+      priceMin: sql`(SELECT min(${boosters.pricePerHour}) FROM ${boosters} WHERE ${boosters.providerId} = ${providerId} AND ${boosters.active})`,
+      priceMax: sql`(SELECT max(${boosters.pricePerHour}) FROM ${boosters} WHERE ${boosters.providerId} = ${providerId} AND ${boosters.active})`,
     })
     .where(eq(providers.id, providerId));
+
+  await db.execute(sql`
+    UPDATE boosters b SET
+      review_count = s.n,
+      rating_avg = s.avg
+    FROM (
+      SELECT b2.id, count(p.id) AS n, round(avg(p.rating), 2) AS avg
+      FROM boosters b2
+      LEFT JOIN posts p ON p.booster_id = b2.id AND NOT p.hidden
+      WHERE b2.provider_id = ${providerId}
+      GROUP BY b2.id
+    ) s
+    WHERE b.id = s.id`);
+}
+
+/** Active boosters of a provider, cheapest first (unknown price last). */
+export async function listBoosters(providerId: number) {
+  return db
+    .select()
+    .from(boosters)
+    .where(and(eq(boosters.providerId, providerId), eq(boosters.active, true)))
+    .orderBy(sql`${boosters.pricePerHour} ASC NULLS LAST`, asc(boosters.name));
+}
+
+/** Adds a booster to a provider with a slug unique within that provider. */
+export async function createBooster(
+  providerId: number,
+  { name, pricePerHour, createdBy }: { name: string; pricePerHour: number | null; createdBy: number | null },
+) {
+  const base = slugify(name, 60);
+  const taken = await db
+    .select({ slug: boosters.slug })
+    .from(boosters)
+    .where(and(eq(boosters.providerId, providerId), sql`(${boosters.slug} = ${base} OR ${boosters.slug} ~ ${`^${base}-[0-9]+$`})`));
+  const [booster] = await db
+    .insert(boosters)
+    .values({ providerId, name, slug: nextFreeSlug(base, taken.map((t) => t.slug)), pricePerHour, createdBy })
+    .returning();
+  return booster;
 }
 
 export async function isProviderMember(providerId: number, userId: number) {

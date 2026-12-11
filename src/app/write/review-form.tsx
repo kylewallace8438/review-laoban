@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { createReview, type FormState } from "@/app/actions";
+import { BoosterPicker, type BoosterOption } from "@/components/booster-picker";
 import { ProviderPicker } from "@/components/provider-picker";
 
 type Props = {
   provider: { id: number; name: string; slug: string; status: string } | null;
+  boosters: BoosterOption[];
   categories: { id: number; name: string }[];
   tags: { id: number; label: string; kind: "pro" | "con" }[];
   uploadsEnabled: boolean;
@@ -13,15 +15,22 @@ type Props = {
   turnstile: ReactNode;
 };
 
-export function ReviewForm({ provider, categories, tags, uploadsEnabled, maxImages, turnstile }: Props) {
+export function ReviewForm({ provider, boosters, categories, tags, uploadsEnabled, maxImages, turnstile }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createReview, {});
+  const [providerId, setProviderId] = useState<number | null>(provider?.id ?? null);
 
   return (
     <form action={formAction} className="space-y-4">
       <label className="block space-y-1">
-        <span className="font-medium">Dịch vụ / nhà cung cấp</span>
-        <ProviderPicker initial={provider} />
+        <span className="font-medium">Nơi cung cấp dịch vụ kéo</span>
+        <ProviderPicker initial={provider} onSelect={(p) => setProviderId(p ? Number(p.id) : null)} />
       </label>
+
+      <BoosterPicker
+        key={providerId ?? "new"}
+        providerId={providerId}
+        initial={provider && providerId === provider.id ? boosters : null}
+      />
 
       {!provider && categories.length > 0 && (
         <label className="block space-y-1">
@@ -91,7 +100,7 @@ export function ReviewForm({ provider, categories, tags, uploadsEnabled, maxImag
 
       <label className="block space-y-1">
         <span className="font-medium">Chi tiết</span>
-        <textarea name="body" rows={6} className="input" placeholder="Kể lại trải nghiệm: dùng khi nào, giá bao nhiêu, xử lý ra sao…" />
+        <textarea name="body" rows={6} className="input" placeholder="Kể lại trải nghiệm: kéo map nào, bao lâu, giá bao nhiêu, kết quả ra sao…" />
       </label>
 
       {uploadsEnabled && (

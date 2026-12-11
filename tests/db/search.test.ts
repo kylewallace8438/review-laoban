@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db, schema } from "@/db";
-import { searchProviders, searchReviews, topTags } from "@/lib/queries";
-import { createPost, createProvider, createUser } from "./factories";
+import { findProviders, searchReviews, topTags } from "@/lib/queries";
+import { createBooster, createPost, createProvider, createUser } from "./factories";
 
 describe("Vietnamese accent-insensitive search", () => {
   it("unaccents text, including đ/Đ", async () => {
@@ -14,35 +14,35 @@ describe("Vietnamese accent-insensitive search", () => {
     await createProvider({ name: "Điện lạnh Hùng Phát", servicesText: "Sửa điều hòa, nạp gas máy lạnh" });
     await createProvider({ name: "Giúp việc Nhà Sạch", servicesText: "Dọn nhà theo giờ" });
 
-    const results = await searchProviders("nap gas dieu hoa", false);
+    const results = await findProviders({ q: "nap gas dieu hoa" });
     expect(results.map((r) => r.name)).toEqual(["Điện lạnh Hùng Phát"]);
   });
 
   it("tolerates typos in provider names", async () => {
     await createProvider({ name: "Internet Viettel" });
-    const results = await searchProviders("internet vietel", false);
+    const results = await findProviders({ q: "internet vietel" });
     expect(results.map((r) => r.name)).toContain("Internet Viettel");
   });
 
   it("filters to verified providers", async () => {
     await createProvider({ name: "Sửa xe Minh", status: "verified" });
     await createProvider({ name: "Sửa xe Long" });
-    const results = await searchProviders("sua xe", true);
+    const results = await findProviders({ q: "sua xe", verifiedOnly: true });
     expect(results.map((r) => r.name)).toEqual(["Sửa xe Minh"]);
   });
 
   it("skips providers merged into another page", async () => {
     const main = await createProvider({ name: "Spa Hoa Mai" });
     await createProvider({ name: "Spa Hoa Mai Cũ", mergedIntoId: main.id });
-    const results = await searchProviders("spa hoa mai", false);
+    const results = await findProviders({ q: "spa hoa mai" });
     expect(results.map((r) => r.name)).toEqual(["Spa Hoa Mai"]);
   });
 
   it("re-indexes a provider when its services change", async () => {
     const p = await createProvider({ name: "Tiệm A", servicesText: "Cắt tóc" });
-    expect(await searchProviders("goi dau", false)).toHaveLength(0);
+    expect(await findProviders({ q: "goi dau" })).toHaveLength(0);
     await db.update(schema.providers).set({ servicesText: "Cắt tóc, gội đầu" }).where(sql`id = ${p.id}`);
-    expect((await searchProviders("goi dau", false)).map((r) => r.name)).toEqual(["Tiệm A"]);
+    expect((await findProviders({ q: "goi dau" })).map((r) => r.name)).toEqual(["Tiệm A"]);
   });
 
   it("finds reviews by pros/cons and skips hidden ones", async () => {
@@ -82,5 +82,56 @@ describe("topTags", () => {
       { label: "Đúng giờ", kind: "pro", n: 2 },
       { label: "Trễ hẹn", kind: "con", n: 1 },
     ]);
+  });
+});
+
+describe("findProviders for carry services", () => {
+  it("finds a provider by one of its boosters' names, accents and typos included", async () => {
+    const p = await createProvider({ name: "Team Kéo Đập Zero" });
+    await createBooster(p.id, { name: "Hưng Bắn Tỉa" });
+    await createProvider({ name: "Shop Khác" });
+
+    expect((await findProviders({ q: "hung ban tia" })).map((r) => r.name)).toEqual(["Team Kéo Đập Zero"]);
+    expect((await findProviders({ q: "hưng bắn tỉa" })).map((r) => r.name)).toEqual(["Team Kéo Đập Zero"]);
+  });
+
+  it("reports the price range, booster count and recent reviews", async () => {
+    const user = await createUser();
+    const p = await createProvider({ name: "Team A", priceMin: 80000, priceMax: 150000 });
+    await createBooster(p.id, { name: "A1" });
+    await createBooster(p.id, { name: "A2" });
+    await createBooster(p.id, { name: "A3 nghỉ", active: false });
+    await createPost(p.id, user.id);
+    await createPost(p.id, user.id, { createdAt: new Date(Date.now() - 60 * 86400_000) });
+
+    const [row] = await findProviders({});
+    expect(row).toMatchObject({ name: "Team A", priceMin: 80000, priceMax: 150000, boosterCount: 2, recentReviews: 1 });
+  });
+
+  it("filters by the most you want to pay per hour", async () => {
+    await createProvider({ name: "Rẻ", priceMin: 60000, priceMax: 90000 });
+    await createProvider({ name: "Đắt", priceMin: 200000, priceMax: 300000 });
+    await createProvider({ name: "Chưa có giá" });
+
+    expect((await findProviders({ maxPrice: 100000 })).map((r) => r.name)).toEqual(["Rẻ"]);
+  });
+
+  it("ranks by reputation: many good reviews beat a few perfect ones", async () => {
+    await createProvider({ name: "Ít review", reviewCount: 2, ratingAvg: "5.00" });
+    await createProvider({ name: "Nhiều review", reviewCount: 200, ratingAvg: "4.80" });
+    await createProvider({ name: "Tệ", reviewCount: 50, ratingAvg: "2.10" });
+
+    expect((await findProviders({ sort: "reputation" })).map((r) => r.name)).toEqual(["Nhiều review", "Ít review", "Tệ"]);
+  });
+
+  it("ranks by popularity (reviews in the last 30 days) and by price", async () => {
+    const user = await createUser();
+    const old = await createProvider({ name: "Cũ", reviewCount: 100, priceMin: 50000 });
+    const hot = await createProvider({ name: "Đang hot", priceMin: 120000 });
+    for (let i = 0; i < 3; i++) await createPost(hot.id, user.id);
+    await createPost(old.id, user.id, { createdAt: new Date(Date.now() - 90 * 86400_000) });
+
+    expect((await findProviders({ sort: "popular" })).map((r) => r.name)).toEqual(["Đang hot", "Cũ"]);
+    expect((await findProviders({ sort: "price" })).map((r) => r.name)).toEqual(["Cũ", "Đang hot"]);
   });
 });

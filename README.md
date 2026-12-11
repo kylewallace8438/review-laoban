@@ -1,8 +1,16 @@
 # Review Lão Bản
 
-A forum-style review site for **services** in Vietnam. Users post reviews with pros, cons and photos; others comment and vote. Service providers can claim their page with a verified account and reply officially to reviews.
+A review site for **Delta Force carry services** ("kéo phó bản"): players hire other players to carry them through raids, and leave reviews of the service afterwards so others can pick a trustworthy one. Users post reviews with pros, cons and photos; others comment and vote. Service providers can claim their page with a verified account and reply officially to reviews.
 
 Built to run on Cloudflare's free tier plus one small server (a home server here).
+
+## The domain
+
+- **Provider** (nơi cung cấp dịch vụ): a shop or team selling carries. It can have **several boosters** (người kéo) working under it.
+- **Price per hour**: what the provider (or each booster) charges for one hour of carrying.
+- **Popularity** (độ nổi tiếng): how much a provider is talked about and hired, e.g. recent review activity.
+- **Reputation** (uy tín): shown by the rating together with how many reviews it is based on, so 4.8 from 200 reviews ranks above 5.0 from 2.
+- **AI summary**: the system sends a provider's reviews to a free AI API and stores a short summary of the common **pros** and **cons**, shown at the top of the provider page.
 
 | Layer | Choice |
 |---|---|
@@ -17,9 +25,12 @@ Built to run on Cloudflare's free tier plus one small server (a home server here
 ## Features
 
 - **Reviews**: title, provider, 1–5 rating, recommend yes/no, pros and cons lists, quick pro/con tags, details, up to 6 photos
-- **Providers**: pages are created by users while writing a review (`unclaimed`) or claimed by the business; rating, recommend % and most-mentioned tags are shown at the top
+- **Providers**: pages are created by users while writing a review (`unclaimed`) or claimed by the business; rating, review count, recommend %, price range per hour, reviews in the last 30 days and most-mentioned tags are shown at the top
+- **Boosters**: each provider lists its boosters (người kéo) with their own price per hour, rating and review count. Reviewers pick the booster who carried them, or add a new one with the price they paid; verified owners manage the list. Clicking a booster shows only reviews about them
+- **AI pros/cons summary**: once a provider has 3 reviews, its latest reviews (up to 60) are sent to Cloudflare Workers AI (free daily allocation, no credit card) and a short pros paragraph and cons paragraph is stored and shown on the page. It refreshes in the background after every 3 new or hidden reviews; staff can regenerate it. Off without `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`
+- **Browse** (`/dich-vu`): all providers sorted by reputation (rating weighted by review count), popularity (reviews in the last 30 days) or lowest price, with a max-price-per-hour filter
 - **Verified accounts**: claim → admin checks proof by hand → ✓ badge, profile editing, and "official reply" label on comments. Businesses can't edit or delete reviews.
-- **Search**: providers and reviews, accent-insensitive ("nap gas dieu hoa" finds "nạp gas điều hòa"), typo-tolerant provider autocomplete, verified-only filter
+- **Search**: providers, boosters and reviews, accent-insensitive ("hung ban tia" finds "Hưng Bắn Tỉa"), typo-tolerant provider autocomplete, sort and price filters, verified-only filter
 - **Accounts**: email sign-up with verification link, password reset, and linking Google, Facebook and Zalo to one account from `/account`. Google/Facebook users can add a password from `/account` too
 - **Moderation** (`/admin`): approve or reject claims, hide reported reviews and comments, merge duplicate provider pages
 
@@ -37,6 +48,8 @@ npm run dev                   # http://localhost:3000
 ```
 
 Email sign-up works out of the box: without `RESEND_API_KEY`, verification and password-reset emails are printed to the dev server log, so copy the link from there. Google, Facebook and Zalo are enabled once their keys are in `.env` (see the comments there for redirect URLs).
+
+For the AI summary, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` (a token from the "Workers AI" template; see `.env.example`). The free plan gives 10,000 Neurons a day, roughly 40 summaries with the default Llama 3.3 70B; past that, calls fail until 00:00 UTC and the old summary stays. No credit card is needed.
 
 After signing in once, make yourself an admin:
 
@@ -82,7 +95,7 @@ Zalo uses OAuth v4 with non-standard parameters, so it's implemented in `src/lib
 
 ## Deploying
 
-Pushes to `main` deploy automatically to the home server: GitHub Actions tests the commit and publishes its image, then a GitHub webhook tells the server (through Cloudflare Tunnel) to pull and run it, with a health check and automatic rollback. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
+Pushes to `main` deploy automatically to the home server with zero downtime: GitHub Actions tests the commit and publishes its image, then a GitHub webhook tells the server (through Cloudflare Tunnel) to start it next to the live version and switch traffic over once it's healthy (blue/green behind a Caddy proxy). A release that never gets healthy is never switched to. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
 
 ## Project layout
 

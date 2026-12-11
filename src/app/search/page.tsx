@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { providerPath } from "@/lib/paths";
 import { Suspense } from "react";
+import { ProviderCard } from "@/components/provider-card";
+import { ProviderFilters, parseProviderSort } from "@/components/provider-filters";
 import { ReviewCard } from "@/components/review-card";
-import { searchProviders, searchReviews } from "@/lib/queries";
+import { parsePrice } from "@/lib/format";
+import { findProviders, searchReviews } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Tìm kiếm" };
 
@@ -18,37 +19,33 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
 async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParams">) {
   const params = await searchParams;
   const q = String(params.q ?? "").trim().slice(0, 100);
-  const verified = params.verified === "1";
-  if (!q) return <p className="text-muted">Nhập từ khóa để tìm dịch vụ hoặc review.</p>;
+  if (!q) return <p className="text-muted">Nhập tên nơi cung cấp, người kéo, hoặc từ khóa trong review.</p>;
 
-  const [providers, reviews] = await Promise.all([searchProviders(q, verified), searchReviews(q)]);
-  const verifiedHref = `/search?q=${encodeURIComponent(q)}${verified ? "" : "&verified=1"}`;
+  const verified = params.verified === "1";
+  const sort = parseProviderSort(params.sort, "relevance");
+  const maxPriceText = String(params.gia ?? "");
+  const maxPrice = parsePrice(maxPriceText);
+
+  const [providers, reviews] = await Promise.all([
+    findProviders({ q, sort, maxPrice, verifiedOnly: verified }),
+    searchReviews(q),
+  ]);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Kết quả cho “{q}”</h1>
-        <Link href={verifiedHref} className="btn-ghost text-sm">
-          {verified ? "✓ Chỉ đã xác minh" : "Chỉ đã xác minh"}
-        </Link>
-      </div>
+      <h1 className="text-xl font-bold">Kết quả cho “{q}”</h1>
 
-      <section>
-        <h2 className="mb-2 font-semibold">Nhà cung cấp</h2>
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Nơi cung cấp</h2>
+          <ProviderFilters action="/search" q={q} sort={sort} maxPrice={maxPriceText} verified={verified} allowRelevance />
+        </div>
         {providers.length === 0 ? (
           <p className="text-sm text-muted">Không tìm thấy. Bạn có thể tạo trang mới khi viết review.</p>
         ) : (
           <ul className="divide-y divide-line rounded-xl border border-line">
             {providers.map((p) => (
-              <li key={p.id} className="p-3">
-                <Link href={providerPath(p.slug)} className="font-semibold hover:underline">
-                  {p.name} {p.status === "verified" && <span className="text-accent">✓</span>}
-                </Link>
-                <div className="text-sm text-muted">
-                  {p.rating_avg ? `★ ${Number(p.rating_avg).toFixed(1)}` : "Chưa có đánh giá"} · {p.review_count} review
-                </div>
-                {p.services_text && <p className="mt-1 line-clamp-1 text-sm">{p.services_text}</p>}
-              </li>
+              <ProviderCard key={p.id} provider={p} />
             ))}
           </ul>
         )}

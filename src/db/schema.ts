@@ -118,7 +118,7 @@ export const providers = pgTable(
   {
     id: id(),
     name: text("name").notNull(),
-    // URL is /p/<slug>, e.g. "dien-lanh-hung-phat" (clashes get -2, -3 …).
+    // URL is /p/<slug>, e.g. "team-keo-dap-zero" (clashes get -2, -3 …).
     slug: text("slug").notNull().unique(),
     status: providerStatus("status").notNull().default("unclaimed"),
     description: text("description"),
@@ -135,6 +135,17 @@ export const providers = pgTable(
     reviewCount: integer("review_count").notNull().default(0),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }),
     recommendPct: smallint("recommend_pct"),
+    // Price range in VND per hour across the provider's active boosters.
+    priceMin: integer("price_min"),
+    priceMax: integer("price_max"),
+    // AI summary of the reviews (src/lib/ai-summary.ts).
+    aiPros: text("ai_pros"),
+    aiCons: text("ai_cons"),
+    aiSummaryAt: timestamp("ai_summary_at", { withTimezone: true }),
+    // Visible review count the summary was made from, to know when it's stale.
+    aiSummaryReviewCount: integer("ai_summary_review_count"),
+    // Set while a summary is being generated, so concurrent reviews don't start a second one.
+    aiSummaryRequestedAt: timestamp("ai_summary_requested_at", { withTimezone: true }),
     // Maintained by a database trigger (see drizzle/0001_search.sql).
     searchVector: tsvector("search_vector"),
     createdAt: createdAt(),
@@ -144,6 +155,32 @@ export const providers = pgTable(
     index("providers_search_idx").using("gin", t.searchVector),
     index("providers_status_idx").on(t.status),
   ],
+);
+
+// Boosters (người kéo): the players who do the carries for a provider. Each has
+// their own price per hour. Reviews can name the booster who carried them.
+export const boosters = pgTable(
+  "boosters",
+  {
+    id: id(),
+    providerId: ref("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // Unique within the provider; used to filter its reviews (?nguoi-keo=<slug>).
+    slug: text("slug").notNull(),
+    // VND per hour; null when unknown.
+    pricePerHour: integer("price_per_hour"),
+    // Inactive boosters stay on old reviews but leave the provider's list.
+    active: boolean("active").notNull().default(true),
+    createdBy: ref("created_by").references(() => user.id, { onDelete: "set null" }),
+    // Cached aggregates, kept in sync by refreshProviderStats.
+    reviewCount: integer("review_count").notNull().default(0),
+    ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("boosters_provider_slug_uq").on(t.providerId, t.slug)],
 );
 
 export const providerCategories = pgTable(
@@ -217,6 +254,8 @@ export const posts = pgTable(
     userId: ref("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // Optional: the booster who did the carry.
+    boosterId: ref("booster_id").references(() => boosters.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     // URL is /p/<provider slug>/<review slug>. Unique site-wide so a review keeps
     // its link when its provider is renamed or merged.
@@ -236,6 +275,7 @@ export const posts = pgTable(
   },
   (t) => [
     index("posts_provider_idx").on(t.providerId, t.createdAt),
+    index("posts_booster_idx").on(t.boosterId),
     index("posts_user_idx").on(t.userId),
     index("posts_created_idx").on(t.createdAt),
     index("posts_search_idx").using("gin", t.searchVector),

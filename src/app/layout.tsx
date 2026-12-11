@@ -11,7 +11,7 @@ const font = Be_Vietnam_Pro({
 
 export const metadata: Metadata = {
   title: { default: "Review Lão Bản", template: "%s · Review Lão Bản" },
-  description: "Review thật về các dịch vụ bạn dùng: ưu điểm, nhược điểm, hình ảnh.",
+  description: "Review thật về các dịch vụ kéo phó bản Delta Force: giá theo giờ, người kéo, ưu điểm và nhược điểm.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
