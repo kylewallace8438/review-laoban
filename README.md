@@ -95,7 +95,7 @@ Zalo uses OAuth v4 with non-standard parameters, so it's implemented in `src/lib
 
 ## Deploying
 
-Pushes to `main` deploy automatically to the home server: GitHub Actions tests the commit and publishes its image, then a self-hosted runner on the server pulls and runs it, with a health check and automatic rollback. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
+Pushes to `main` deploy automatically to the home server with zero downtime: GitHub Actions tests the commit and publishes its image, then a self-hosted runner on the server starts it next to the live version and switches traffic over once it's healthy (blue/green behind a Caddy proxy). A release that never gets healthy is never switched to. Setup and day-to-day use: **[deploy/README.md](deploy/README.md)**.
 
 ## Project layout
 

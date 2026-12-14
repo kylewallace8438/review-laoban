@@ -48,5 +48,7 @@ next-env.d.ts
 /playwright/.cache/
 /.e2e/
 
-# local compose overrides
+# home-server deploy state (active color, proxy upstream) and local compose overrides
+/.deploy/*
+!/.deploy/.gitkeep
 docker-compose.override.yml

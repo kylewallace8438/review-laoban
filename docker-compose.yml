@@ -30,10 +30,13 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
-    image: ${APP_IMAGE:-ghcr.io/kylewallace8438/review-laoban:latest}
+  # The app runs as two "colors". Normally only one is up; a deploy starts the
+  # other with the new image, switches the proxy to it once it's healthy, then
+  # stops the old one (deploy/deploy.sh). Only deploy.sh starts them.
+  app_blue: &app
+    image: ${APP_IMAGE_BLUE:-ghcr.io/kylewallace8438/review-laoban:latest}
     restart: unless-stopped
-    profiles: ["prod"]
+    profiles: ["app"]
     env_file: .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-review_laoban}
@@ -47,9 +50,31 @@ services:
       timeout: 5s
       start_period: 60s
       retries: 3
+    # Let in-flight requests finish when a color is stopped after a switch.
+    stop_grace_period: 30s
     mem_limit: 512m
 
-  # Cloudflare Tunnel: serves the app on your domain without opening any ports.
+  app_green:
+    <<: *app
+    image: ${APP_IMAGE_GREEN:-ghcr.io/kylewallace8438/review-laoban:latest}
+
+  # Sends all traffic to the active color (deploy/proxy/Caddyfile). It answers as
+  # "app:3000" on the stack's network, so the tunnel's public hostname keeps
+  # pointing at http://app:3000.
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    profiles: ["prod"]
+    volumes:
+      - ./deploy/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.deploy:/srv/state:ro
+      - caddy_data:/data
+    networks:
+      default:
+        aliases: [app]
+
+  # Cloudflare Tunnel: serves the site on your domain without opening any ports.
+  # Public hostname in the Cloudflare dashboard: HTTP -> app:3000 (the proxy).
   tunnel:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
@@ -58,7 +83,8 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
     depends_on:
-      - app
+      - proxy
 
 volumes:
   pgdata:
+  caddy_data:
