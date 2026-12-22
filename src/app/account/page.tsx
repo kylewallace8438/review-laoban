@@ -1,11 +1,10 @@
-import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { providerPath } from "@/lib/paths";
 import { Suspense } from "react";
 import { CreatePasswordButton } from "@/components/email-auth";
-import { LinkAccountButton, PROVIDER_LABELS, SignOutButton } from "@/components/provider-buttons";
-import { db, schema } from "@/db";
+import { LinkAccountButton, PROVIDER_LABELS } from "@/components/provider-buttons";
+import { getAccountDetails } from "@/lib/account";
 import { enabledProviders } from "@/lib/auth";
 import { requireUser } from "@/lib/session";
 
@@ -21,23 +20,13 @@ export default function AccountPage() {
 
 async function Account() {
   const user = await requireUser("/account");
-  const [linked, managed] = await Promise.all([
-    db.select({ providerId: schema.account.providerId }).from(schema.account).where(eq(schema.account.userId, user.id)),
-    db
-      .select({ name: schema.providers.name, slug: schema.providers.slug })
-      .from(schema.providerMembers)
-      .innerJoin(schema.providers, eq(schema.providers.id, schema.providerMembers.providerId))
-      .where(eq(schema.providerMembers.userId, user.id)),
-  ]);
-  const linkedIds = new Set(linked.map((l) => l.providerId));
+  const { linkedProviderIds, managedProviders } = await getAccountDetails(user.id);
+  const linkedIds = new Set(linkedProviderIds);
   const hasRealEmail = !user.email.endsWith("@zalo.invalid");
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{user.name}</h1>
-        <SignOutButton />
-      </div>
+      <h1 className="text-2xl font-bold">{user.name}</h1>
 
       <section className="space-y-2">
         <h2 className="font-semibold">Tài khoản liên kết</h2>
@@ -67,11 +56,11 @@ async function Account() {
         </ul>
       </section>
 
-      {managed.length > 0 && (
+      {managedProviders.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">Trang doanh nghiệp bạn quản lý</h2>
           <ul className="list-disc pl-5">
-            {managed.map((m) => (
+            {managedProviders.map((m) => (
               <li key={m.slug}>
                 <Link href={providerPath(m.slug)} className="underline">
                   {m.name}

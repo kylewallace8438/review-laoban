@@ -5,6 +5,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -113,6 +114,11 @@ export const categories = pgTable("categories", {
 
 export const providerStatus = pgEnum("provider_status", ["unclaimed", "pending", "verified"]);
 
+export const priceUnit = pgEnum("price_unit", ["hour", "match"]);
+
+/** One way to reach a provider: the platform as the owner typed it ("Zalo", "Discord"…) and the handle or number. */
+export type ProviderContact = { platform: string; value: string };
+
 export const providers = pgTable(
   "providers",
   {
@@ -125,7 +131,10 @@ export const providers = pgTable(
     // Free-form list or paragraph of what the provider offers.
     servicesText: text("services_text"),
     website: text("website"),
-    contact: text("contact"),
+    contacts: jsonb("contacts").$type<ProviderContact[]>().notNull().default([]),
+    // The provider's own price (VND) per hour or per match; boosters can still have their own hourly price.
+    basePrice: integer("base_price"),
+    basePriceUnit: priceUnit("base_price_unit"),
     areas: text("areas").array().notNull().default(sql`'{}'::text[]`),
     logoKey: text("logo_key"),
     createdBy: ref("created_by").references(() => user.id, { onDelete: "set null" }),

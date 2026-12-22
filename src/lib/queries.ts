@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { ReviewCardData } from "@/components/review-card";
+import type { PriceUnit } from "./format";
 
 const { posts, providers, user, boosters } = schema;
 
@@ -98,6 +99,9 @@ export type ProviderListItem = {
   servicesText: string | null;
   priceMin: number | null;
   priceMax: number | null;
+  /** The provider's own price and its unit, besides its boosters' hourly prices. */
+  basePrice: number | null;
+  basePriceUnit: PriceUnit | null;
   /** Reviews in the last 30 days: how much the provider is talked about now. */
   recentReviews: number;
   boosterCount: number;
@@ -110,18 +114,23 @@ export type ProviderListItem = {
  * - reputation: rating weighted by review count (Bayesian average), so 4.8 from 200
  *   reviews ranks above 5.0 from 2
  * - popular: most reviews in the last 30 days
- * - price: cheapest starting price per hour first
+ * - price: cheapest first, in `priceUnit`
+ * - maxPrice / price sort per hour: the lower of the provider's own hourly price and its cheapest
+ *   booster; per match: the provider's own per-match price (providers without one are left out
+ *   of a max-price filter and sorted last)
  */
 export async function findProviders({
   q = "",
   sort = q ? "relevance" : "reputation",
   maxPrice,
+  priceUnit = "hour",
   verifiedOnly = false,
   limit = 30,
 }: {
   q?: string;
   sort?: ProviderSort;
   maxPrice?: number | null;
+  priceUnit?: PriceUnit;
   verifiedOnly?: boolean;
   limit?: number;
 }): Promise<ProviderListItem[]> {
@@ -133,6 +142,11 @@ export async function findProviders({
                      AND (f_unaccent(lower(b.name)) % f_unaccent(lower(${q}))
                           OR f_unaccent(lower(b.name)) LIKE '%' || f_unaccent(lower(${q})) || '%')))`
     : sql``;
+  // LEAST skips NULLs, so either price alone counts.
+  const unitPrice =
+    priceUnit === "match"
+      ? sql`(CASE WHEN p.base_price_unit = 'match' THEN p.base_price END)`
+      : sql`LEAST(p.price_min, CASE WHEN p.base_price_unit = 'hour' THEN p.base_price END)`;
   const reputation = sql`(5 * 3.5 + p.review_count * coalesce(p.rating_avg, 0)) / (5 + p.review_count)`;
   const order =
     sort === "relevance" && q
@@ -140,7 +154,7 @@ export async function findProviders({
       : sort === "popular"
         ? sql`recent_reviews DESC, p.review_count DESC`
         : sort === "price"
-          ? sql`p.price_min ASC NULLS LAST, ${reputation} DESC`
+          ? sql`${unitPrice} ASC NULLS LAST, ${reputation} DESC`
           : sql`${reputation} DESC, p.review_count DESC`;
 
   const rows = await db.execute<{
@@ -154,11 +168,13 @@ export async function findProviders({
     services_text: string | null;
     price_min: number | null;
     price_max: number | null;
+    base_price: number | null;
+    base_price_unit: PriceUnit | null;
     recent_reviews: number;
     booster_count: number;
   }>(sql`
     SELECT p.id, p.name, p.slug, p.status, p.review_count, p.rating_avg, p.recommend_pct, p.services_text,
-           p.price_min, p.price_max,
+           p.price_min, p.price_max, p.base_price, p.base_price_unit,
            (SELECT count(*)::int FROM posts r
              WHERE r.provider_id = p.id AND NOT r.hidden AND r.created_at > now() - interval '30 days') AS recent_reviews,
            (SELECT count(*)::int FROM boosters b WHERE b.provider_id = p.id AND b.active) AS booster_count
@@ -166,7 +182,7 @@ export async function findProviders({
     WHERE p.merged_into_id IS NULL
       ${match}
       ${verifiedOnly ? sql`AND p.status = 'verified'` : sql``}
-      ${maxPrice ? sql`AND p.price_min <= ${maxPrice}` : sql``}
+      ${maxPrice ? sql`AND ${unitPrice} <= ${maxPrice}` : sql``}
     ORDER BY ${order}
     LIMIT ${limit}`);
 
@@ -181,6 +197,8 @@ export async function findProviders({
     servicesText: r.services_text,
     priceMin: r.price_min,
     priceMax: r.price_max,
+    basePrice: r.base_price,
+    basePriceUnit: r.base_price_unit,
     recentReviews: r.recent_reviews,
     boosterCount: r.booster_count,
   }));

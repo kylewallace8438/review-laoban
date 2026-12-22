@@ -1,3 +1,5 @@
+import type { PriceUnit } from "@/lib/format";
+import { ToggleChip } from "./choice";
 import { PROVIDER_SORTS } from "./provider-card";
 
 /** Sort, max price and verified filters for provider lists (plain GET form). */
@@ -6,6 +8,7 @@ export function ProviderFilters({
   q,
   sort,
   maxPrice,
+  priceUnit,
   verified,
   allowRelevance,
 }: {
@@ -13,6 +16,7 @@ export function ProviderFilters({
   q?: string;
   sort: string;
   maxPrice: string;
+  priceUnit: PriceUnit;
   verified: boolean;
   allowRelevance?: boolean;
 }) {
@@ -31,16 +35,25 @@ export function ProviderFilters({
         name="gia"
         defaultValue={maxPrice}
         inputMode="numeric"
-        placeholder="Giá tối đa/giờ, vd 150k"
-        className="input w-48"
-        aria-label="Giá tối đa mỗi giờ"
+        placeholder="Giá tối đa, vd 150k"
+        className="input w-40"
+        aria-label="Giá tối đa"
       />
-      <label className="flex items-center gap-1">
-        <input type="checkbox" name="verified" value="1" defaultChecked={verified} /> Đã xác minh
-      </label>
+      {/* Unit for both the max price and the "Giá thấp nhất" sort. */}
+      <select name="don-vi" defaultValue={priceUnit === "match" ? "tran" : "gio"} className="input w-auto" aria-label="Đơn vị giá">
+        <option value="gio">/giờ</option>
+        <option value="tran">/trận</option>
+      </select>
+      <ToggleChip name="verified" value="1" defaultChecked={verified}>
+        Đã xác minh
+      </ToggleChip>
       <button className="btn-ghost">Lọc</button>
     </form>
   );
+}
+
+export function parsePriceUnit(value: unknown): PriceUnit {
+  return value === "tran" || value === "match" ? "match" : "hour";
 }
 
 const SORT_KEYS = ["relevance", "reputation", "popular", "price"] as const;

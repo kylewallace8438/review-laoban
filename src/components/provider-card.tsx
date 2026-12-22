@@ -1,16 +1,20 @@
 import Link from "next/link";
-import { formatPriceRange } from "@/lib/format";
+import { formatPriceRange, formatUnitPrice } from "@/lib/format";
 import { providerPath } from "@/lib/paths";
 import type { ProviderListItem } from "@/lib/queries";
+import { VerifiedBadge } from "@/components/verified-badge";
 
 export function ProviderCard({ provider: p }: { provider: ProviderListItem }) {
-  const price = formatPriceRange(p.priceMin, p.priceMax);
+  const price = formatUnitPrice(p.basePrice, p.basePriceUnit) ?? formatPriceRange(p.priceMin, p.priceMax);
   return (
     <li className="p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link href={providerPath(p.slug)} className="font-semibold hover:underline">
-          {p.name} {p.status === "verified" && <span className="text-accent">✓</span>}
-        </Link>
+        <span className="flex flex-wrap items-center gap-2">
+          <Link href={providerPath(p.slug)} className="font-semibold hover:underline">
+            {p.name}
+          </Link>
+          {p.status === "verified" && <VerifiedBadge />}
+        </span>
         {price && <span className="text-sm font-medium">{price}</span>}
       </div>
       <div className="text-sm text-muted">

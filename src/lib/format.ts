@@ -45,3 +45,13 @@ export function formatPriceRange(min: number | null, max: number | null) {
   if (max == null || max === min) return `${formatPrice(min)}/giờ`;
   return `${vnd.format(min)}–${formatPrice(max)}/giờ`;
 }
+
+export type PriceUnit = "hour" | "match";
+
+export const PRICE_UNIT_LABELS: Record<PriceUnit, string> = { hour: "giờ", match: "trận" };
+
+/** 120000, "match" -> "120.000đ/trận"; null without a price. */
+export function formatUnitPrice(price: number | null, unit: PriceUnit | null) {
+  if (price == null) return null;
+  return `${formatPrice(price)}/${PRICE_UNIT_LABELS[unit ?? "hour"]}`;
+}

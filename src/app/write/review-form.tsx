@@ -1,13 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { createReview, type FormState } from "@/app/actions";
 import { BoosterPicker, type BoosterOption } from "@/components/booster-picker";
 import { ProviderPicker } from "@/components/provider-picker";
+import { SegmentedChoice, ToggleChip } from "@/components/choice";
+import { Notice } from "@/components/notice";
+import { VerifiedBadge } from "@/components/verified-badge";
 
 type Props = {
   provider: { id: number; name: string; slug: string; status: string } | null;
   boosters: BoosterOption[];
+  /** Pages the user owns or staffs: they can't review these. */
+  ownProviderIds: number[];
   categories: { id: number; name: string }[];
   tags: { id: number; label: string; kind: "pro" | "con" }[];
   uploadsEnabled: boolean;
@@ -15,21 +21,48 @@ type Props = {
   turnstile: ReactNode;
 };
 
-export function ReviewForm({ provider, boosters, categories, tags, uploadsEnabled, maxImages, turnstile }: Props) {
+export function ReviewForm({ provider, boosters, ownProviderIds, categories, tags, uploadsEnabled, maxImages, turnstile }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createReview, {});
-  const [providerId, setProviderId] = useState<number | null>(provider?.id ?? null);
+  // Coming from a provider page (/write?provider=…) the provider is fixed; otherwise the user picks or types one.
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const providerId = provider?.id ?? pickedId;
+  const isOwnProvider = providerId !== null && ownProviderIds.includes(providerId);
 
   return (
     <form action={formAction} className="space-y-4">
-      <label className="block space-y-1">
-        <span className="font-medium">Nơi cung cấp dịch vụ kéo</span>
-        <ProviderPicker initial={provider} onSelect={(p) => setProviderId(p ? Number(p.id) : null)} />
-      </label>
+      {provider ? (
+        <div className="space-y-1">
+          <span className="block font-medium">Nơi cung cấp dịch vụ kéo</span>
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-card px-3 py-2">
+            <span className="font-semibold">{provider.name}</span>
+            {provider.status === "verified" && <VerifiedBadge />}
+          </p>
+          <input type="hidden" name="providerId" value={provider.id} />
+        </div>
+      ) : (
+        <label className="block space-y-1">
+          <span className="font-medium">Nơi cung cấp dịch vụ kéo</span>
+          <ProviderPicker onSelect={(p) => setPickedId(p ? Number(p.id) : null)} />
+        </label>
+      )}
+
+      {isOwnProvider && (
+        <Notice tone="error" title="Đây là trang dịch vụ của bạn">
+          Bạn không thể review dịch vụ của chính mình.{" "}
+          {provider ? (
+            <Link href="/write" className="underline">
+              Viết review cho nơi khác
+            </Link>
+          ) : (
+            "Hãy chọn nơi cung cấp khác."
+          )}
+        </Notice>
+      )}
 
       <BoosterPicker
         key={providerId ?? "new"}
         providerId={providerId}
-        initial={provider && providerId === provider.id ? boosters : null}
+        initial={provider ? boosters : null}
       />
 
       {!provider && categories.length > 0 && (
@@ -64,12 +97,14 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
         </label>
         <fieldset className="space-y-1">
           <legend className="font-medium">Bạn có khuyên dùng?</legend>
-          <label className="mr-4">
-            <input type="radio" name="recommend" value="yes" defaultChecked /> Có
-          </label>
-          <label>
-            <input type="radio" name="recommend" value="no" /> Không
-          </label>
+          <SegmentedChoice
+            name="recommend"
+            defaultValue="yes"
+            options={[
+              { value: "yes", label: "Có", tone: "good" },
+              { value: "no", label: "Không", tone: "bad" },
+            ]}
+          />
         </fieldset>
       </div>
 
@@ -87,14 +122,20 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
       {tags.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="font-medium">Chọn nhanh</legend>
-          <div className="flex flex-wrap gap-2 text-sm">
-            {tags.map((t) => (
-              <label key={t.id} className={`rounded-full border border-line px-3 py-1 ${t.kind === "pro" ? "text-good" : "text-bad"}`}>
-                <input type="checkbox" name="tagIds" value={t.id} className="mr-1" />
-                {t.label}
-              </label>
-            ))}
-          </div>
+          {/* Pros first (green), then cons (red), each kind on its own row. */}
+          {(["pro", "con"] as const).map((kind) => {
+            const ofKind = tags.filter((t) => t.kind === kind);
+            if (ofKind.length === 0) return null;
+            return (
+              <div key={kind} className="flex flex-wrap gap-2">
+                {ofKind.map((t) => (
+                  <ToggleChip key={t.id} name="tagIds" value={t.id} tone={kind === "pro" ? "good" : "bad"}>
+                    {t.label}
+                  </ToggleChip>
+                ))}
+              </div>
+            );
+          })}
         </fieldset>
       )}
 
@@ -112,8 +153,8 @@ export function ReviewForm({ provider, boosters, categories, tags, uploadsEnable
 
       {turnstile}
 
-      {state.error && <p className="text-sm text-bad">{state.error}</p>}
-      <button className="btn" disabled={pending}>
+      {state.error && <Notice tone="error">{state.error}</Notice>}
+      <button className="btn" disabled={pending || isOwnProvider}>
         {pending ? "Đang đăng…" : "Đăng review"}
       </button>
     </form>

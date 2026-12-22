@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { addBooster, type FormState } from "@/app/actions";
+import { Notice } from "@/components/notice";
 
 export function AddBoosterForm({ slug }: { slug: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addBooster, {});
@@ -13,7 +14,11 @@ export function AddBoosterForm({ slug }: { slug: string }) {
       <button className="btn" disabled={pending}>
         {pending ? "Đang thêm…" : "Thêm người kéo"}
       </button>
-      {state.error && <p className="w-full text-sm text-bad">{state.error}</p>}
+      {state.error && (
+        <Notice tone="error" className="w-full">
+          {state.error}
+        </Notice>
+      )}
     </form>
   );
 }

@@ -39,7 +39,14 @@ async function Admin({ searchParams }: PageProps<"/admin">) {
 
   const [claims, openReports] = await Promise.all([
     db
-      .select({ claim: claimRequests, providerName: providers.name, providerSlug: providers.slug, userName: user.name, userEmail: user.email })
+      .select({
+        claim: claimRequests,
+        providerName: providers.name,
+        providerSlug: providers.slug,
+        providerCreatedBy: providers.createdBy,
+        userName: user.name,
+        userEmail: user.email,
+      })
       .from(claimRequests)
       .innerJoin(providers, eq(providers.id, claimRequests.providerId))
       .innerJoin(user, eq(user.id, claimRequests.userId))
@@ -75,13 +82,14 @@ async function Admin({ searchParams }: PageProps<"/admin">) {
       <section className="space-y-3">
         <h2 className="font-semibold">Yêu cầu xác minh ({claims.length})</h2>
         {claims.length === 0 && <p className="text-sm text-muted">Không có yêu cầu nào.</p>}
-        {claims.map(({ claim, providerName, providerSlug, userName, userEmail }) => (
+        {claims.map(({ claim, providerName, providerSlug, providerCreatedBy, userName, userEmail }) => (
           <div key={claim.id} className="space-y-2 rounded-xl border border-line p-4 text-sm">
             <div>
               <Link href={providerPath(providerSlug)} className="font-semibold underline">
                 {providerName}
               </Link>{" "}
               · bởi {userName} ({userEmail}) · {formatDate(claim.createdAt)}
+              {providerCreatedBy === claim.userId && " · trang do người này tạo"}
             </div>
             <div>
               <span className="font-medium">Cách:</span> {claim.method} · <span className="font-medium">Bằng chứng:</span>{" "}

@@ -48,7 +48,18 @@ test("write a review for a new provider, then find it by searching without accen
   await expect(page).toHaveURL(`/p/dien-lanh-thu-nghiem-${stamp}`);
   await expect(page.getByText("120.000đ/giờ").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Người kéo (1)" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Đây là doanh nghiệp của bạn?" })).toBeVisible();
+  // No claim link on provider pages.
+  await expect(page.getByRole("link", { name: "Đây là doanh nghiệp của bạn?" })).toHaveCount(0);
+
+  // "Viết review" from the provider page fixes the provider: shown by name, no field to change it.
+  await page.locator("main").getByRole("link", { name: "Viết review" }).click();
+  await expect(page).toHaveURL(`/write?provider=dien-lanh-thu-nghiem-${stamp}`);
+  await expect(page.getByRole("heading", { name: "Viết review" })).toBeVisible();
+  await expect(page.locator("form").getByText(provider, { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder(/Tên nơi cung cấp/)).toHaveCount(0);
+  await page.getByPlaceholder("Tóm tắt trải nghiệm của bạn").fill("Lần hai vẫn ổn");
+  await page.getByRole("button", { name: "Đăng review" }).click();
+  await expect(page).toHaveURL(`/p/dien-lanh-thu-nghiem-${stamp}/lan-hai-van-on`);
 
   // Search without accents finds both the provider and the review.
   await page.goto("/search?q=dien%20lanh%20thu%20nghiem");

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -48,22 +47,6 @@ export function LinkAccountButton({ provider }: { provider: Provider }) {
       }}
     >
       {pending ? "Đang chuyển hướng…" : `Liên kết ${LABELS[provider]}`}
-    </button>
-  );
-}
-
-export function SignOutButton() {
-  const router = useRouter();
-  return (
-    <button
-      className="btn-ghost text-sm"
-      onClick={async () => {
-        await authClient.signOut();
-        router.push("/");
-        router.refresh();
-      }}
-    >
-      Đăng xuất
     </button>
   );
 }

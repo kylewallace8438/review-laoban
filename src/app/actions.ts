@@ -9,10 +9,19 @@ import { db, schema } from "@/db";
 import { refreshAiSummary } from "@/lib/ai-summary";
 import { lines, parsePrice } from "@/lib/format";
 import { providerPath, reviewPath } from "@/lib/paths";
-import { createBooster, findProviderBySlug, isProviderMember, refreshProviderStats } from "@/lib/providers";
+import {
+  createBooster,
+  findManagedProviderWithSameName,
+  findProviderBySlug,
+  findProviderWithSameName,
+  isProviderMember,
+  otherManagedProvider,
+  refreshProviderStats,
+} from "@/lib/providers";
 import { MAX_IMAGE_BYTES, MAX_IMAGES_PER_POST, uploadReviewImage, uploadsEnabled } from "@/lib/r2";
 import { requireStaff, requireUser } from "@/lib/session";
 import { nextFreeSlug } from "@/lib/slug";
+import { parseBasePrice, parseContacts } from "@/lib/provider-form";
 import { insertWithSlug } from "@/lib/slugs";
 import { verifyTurnstile } from "@/lib/turnstile";
 
@@ -110,6 +119,10 @@ export async function createReview(_prev: FormState, formData: FormData): Promis
   } else {
     const name = String(formData.get("newProviderName") ?? "").trim().slice(0, 120);
     if (name.length < 2) return { error: "Hãy nhập tên nơi cung cấp dịch vụ kéo." };
+    // Typing their own page's name instead of picking it would open a duplicate page and review that.
+    if (await findManagedProviderWithSameName(user.id, name)) {
+      return { error: "Bạn không thể review dịch vụ của chính mình." };
+    }
     const categoryId = formId(formData, "categoryId");
     provider = await insertWithSlug(providers, name, async (slug) => {
       const [created] = await db
@@ -192,9 +205,14 @@ export async function addComment(formData: FormData) {
   if (!postId || !body) return;
   const parentId = formId(formData, "parentId");
 
-  const [post] = await db.select({ providerId: posts.providerId }).from(posts).where(eq(posts.id, postId));
+  const [post] = await db
+    .select({ providerId: posts.providerId, providerStatus: providers.status })
+    .from(posts)
+    .innerJoin(providers, eq(providers.id, posts.providerId))
+    .where(eq(posts.id, postId));
   if (!post) return;
-  const isOfficial = await isProviderMember(post.providerId, user.id);
+  // Only members of a verified page answer as the business; a page waiting for review doesn't yet.
+  const isOfficial = post.providerStatus === "verified" && (await isProviderMember(post.providerId, user.id));
 
   await db.insert(comments).values({ postId, userId: user.id, body, parentId, isOfficial });
   await db.update(posts).set({ commentCount: sql`${posts.commentCount} + 1` }).where(eq(posts.id, postId));
@@ -233,14 +251,19 @@ export async function reportContent(formData: FormData) {
 // Verified accounts: claiming and managing a provider page
 // ---------------------------------------------------------------------------
 
+const claimMethodSchema = z.enum(["email", "dns", "document", "social"]);
+
+const ONE_PAGE_ERROR = "Mỗi tài khoản chỉ có 1 trang dịch vụ, và bạn đã có trang của mình.";
+
 export async function submitClaim(_prev: FormState, formData: FormData): Promise<FormState> {
   const slug = String(formData.get("slug"));
   const user = await requireUser(`/claim/${slug}`);
   const provider = await findProviderBySlug(slug);
   if (!provider) return { error: "Không tìm thấy trang." };
   if (provider.status === "verified") return { error: "Trang này đã được xác minh." };
+  if (await otherManagedProvider(user.id, provider.id)) return { error: ONE_PAGE_ERROR };
 
-  const method = z.enum(["email", "dns", "document", "social"]).safeParse(formData.get("method"));
+  const method = claimMethodSchema.safeParse(formData.get("method"));
   const evidence = String(formData.get("evidence") ?? "").trim().slice(0, 1000);
   if (!method.success || evidence.length < 3) return { error: "Hãy chọn cách xác minh và nhập bằng chứng." };
 
@@ -250,11 +273,69 @@ export async function submitClaim(_prev: FormState, formData: FormData): Promise
   redirect(`/p/${provider.slug}?claimed=1`);
 }
 
+
+export type CreateProviderState = FormState & { existing?: { name: string; slug: string; status: string } };
+
+/**
+ * A carry business creates its own page from /nha-cung-cap: the user becomes its owner right away
+ * (edit the profile, add boosters), and the page waits as "pending" until an admin verifies it.
+ * No proof is asked for here. TODO: notify admins of new pages (not built yet).
+ */
+export async function createProviderPage(_prev: CreateProviderState, formData: FormData): Promise<CreateProviderState> {
+  const user = await requireUser("/nha-cung-cap/tao-trang");
+  const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max);
+
+  const name = text("name", 120);
+  if (name.length < 2) return { error: "Hãy nhập tên dịch vụ." };
+  const contacts = parseContacts(formData);
+  if (contacts.length === 0) return { error: "Hãy thêm ít nhất một cách liên hệ (Zalo, Discord, hotline…)." };
+  const price = parseBasePrice(formData);
+  if (!price.ok) return { error: price.error };
+  const existing = await findProviderWithSameName(name);
+  if (existing) {
+    return { error: "Đã có trang dịch vụ trùng tên.", existing };
+  }
+
+  const own = await otherManagedProvider(user.id);
+  if (own) return { error: ONE_PAGE_ERROR };
+
+  const provider = await insertWithSlug(providers, name, async (slug) => {
+    const [created] = await db
+      .insert(providers)
+      .values({
+        name,
+        slug,
+        status: "pending",
+        createdBy: user.id,
+        contacts,
+        basePrice: price.basePrice,
+        basePriceUnit: price.basePriceUnit,
+        servicesText: text("servicesText", 3000) || null,
+        description: text("description", 3000) || null,
+        areas: lines(formData.get("areas"), 20),
+      })
+      .returning({ id: providers.id, slug: providers.slug });
+    return created;
+  });
+  try {
+    await db.insert(providerMembers).values({ providerId: provider.id, userId: user.id, role: "owner" });
+  } catch (e) {
+    await db.delete(providers).where(eq(providers.id, provider.id));
+    throw e;
+  }
+
+  revalidatePath("/dich-vu");
+  redirect(`${providerPath(provider.slug)}?created=1`);
+}
+
 export async function updateProviderProfile(formData: FormData) {
   const slug = String(formData.get("slug"));
   const user = await requireUser(`/p/${slug}/edit`);
   const provider = await findProviderBySlug(slug);
   if (!provider || !(await isProviderMember(provider.id, user.id))) redirect(`/p/${slug}`);
+
+  const price = parseBasePrice(formData);
+  if (!price.ok) redirect(`/p/${provider.slug}/edit?loi=gia`);
 
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max) || null;
   await db
@@ -263,7 +344,9 @@ export async function updateProviderProfile(formData: FormData) {
       description: text("description", 3000),
       servicesText: text("servicesText", 3000),
       website: text("website", 300),
-      contact: text("contact", 300),
+      contacts: parseContacts(formData),
+      basePrice: price.basePrice,
+      basePriceUnit: price.basePriceUnit,
       areas: lines(formData.get("areas"), 20),
     })
     .where(eq(providers.id, provider.id));
@@ -338,10 +421,18 @@ export async function reviewClaim(formData: FormData) {
   const admin = await requireStaff();
   const claimId = formId(formData, "claimId");
   if (!claimId) return;
-  const approve = formData.get("decision") === "approve";
-  const note = String(formData.get("note") ?? "").trim() || null;
+  let approve = formData.get("decision") === "approve";
+  let note = String(formData.get("note") ?? "").trim() || null;
 
   await db.transaction(async (tx) => {
+    // The claimant may have created or been given another page since sending the claim: one page per account.
+    if (approve) {
+      const [pending] = await tx.select().from(claimRequests).where(eq(claimRequests.id, claimId));
+      if (pending && (await otherManagedProvider(pending.userId, pending.providerId, tx))) {
+        approve = false;
+        note = "Tài khoản này đã có trang dịch vụ khác (mỗi tài khoản chỉ có 1 trang).";
+      }
+    }
     const [claim] = await tx
       .update(claimRequests)
       .set({ status: approve ? "approved" : "rejected", reviewedBy: admin.id, reviewedAt: new Date(), note })

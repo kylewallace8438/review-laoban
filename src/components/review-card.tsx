@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDate, stars } from "@/lib/format";
 import { providerPath, reviewPath } from "@/lib/paths";
+import { VerifiedBadge } from "@/components/verified-badge";
 
 export type ReviewCardData = {
   id: number;
@@ -23,10 +24,12 @@ export function ReviewCard({ review, showProvider = true }: { review: ReviewCard
   return (
     <article className="rounded-xl border border-line bg-card p-4">
       {showProvider && (
-        <Link href={providerPath(review.provider.slug)} className="text-sm font-semibold text-accent">
-          {review.provider.name}
-          {review.provider.status === "verified" && " ✓"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Link href={providerPath(review.provider.slug)} className="text-sm font-semibold text-accent-ink hover:underline">
+            {review.provider.name}
+          </Link>
+          {review.provider.status === "verified" && <VerifiedBadge />}
+        </div>
       )}
       <Link href={reviewPath(review.provider.slug, review.slug)} className="mt-1 block text-lg font-semibold hover:underline">
         {review.title}
