@@ -2,7 +2,7 @@ import { asc, eq, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { db, schema } from "@/db";
-import { findProviderBySlug, listBoosters } from "@/lib/providers";
+import { findProviderBySlug, listBoosters, managedProviderIds } from "@/lib/providers";
 import { uploadsEnabled, MAX_IMAGES_PER_POST } from "@/lib/r2";
 import { requireUser } from "@/lib/session";
 import { Turnstile } from "@/components/turnstile";
@@ -20,7 +20,7 @@ export default function WritePage(props: PageProps<"/write">) {
 
 async function Write({ searchParams }: PageProps<"/write">) {
   const { provider: slug } = await searchParams;
-  await requireUser(slug ? `/write?provider=${slug}` : "/write");
+  const user = await requireUser(slug ? `/write?provider=${slug}` : "/write");
 
   const provider = typeof slug === "string" ? await findProviderBySlug(slug) : null;
   const providerCategory = provider
@@ -30,7 +30,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
         .where(eq(schema.providerCategories.providerId, provider.id))
     : [];
 
-  const [categories, tags, boosters] = await Promise.all([
+  const [categories, tags, boosters, ownProviderIds] = await Promise.all([
     db.select().from(schema.categories).orderBy(asc(schema.categories.name)),
     db
       .select()
@@ -42,6 +42,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
       )
       .orderBy(asc(schema.tags.label)),
     provider ? listBoosters(provider.id) : Promise.resolve([]),
+    managedProviderIds(user.id),
   ]);
 
   return (
@@ -52,6 +53,7 @@ async function Write({ searchParams }: PageProps<"/write">) {
         boosters={boosters.map((b) => ({ id: b.id, name: b.name, pricePerHour: b.pricePerHour }))}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         tags={tags.map((t) => ({ id: t.id, label: t.label, kind: t.kind }))}
+        ownProviderIds={ownProviderIds}
         uploadsEnabled={uploadsEnabled}
         maxImages={MAX_IMAGES_PER_POST}
         turnstile={<Turnstile />}

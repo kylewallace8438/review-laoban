@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { findProviderBySlug } from "@/lib/providers";
+import { OnePageNotice } from "@/components/one-page-notice";
+import { findProviderBySlug, otherManagedProvider } from "@/lib/providers";
 import { requireUser } from "@/lib/session";
 import { ClaimForm } from "./claim-form";
 
@@ -17,10 +18,11 @@ export default function ClaimPage(props: PageProps<"/claim/[slug]">) {
 
 async function Claim({ params }: PageProps<"/claim/[slug]">) {
   const { slug } = await params;
-  await requireUser(`/claim/${slug}`);
+  const user = await requireUser(`/claim/${slug}`);
   const provider = await findProviderBySlug(slug);
   if (!provider) notFound();
   if (provider.status === "verified") redirect(`/p/${provider.slug}`);
+  const own = await otherManagedProvider(user.id, provider.id);
 
   return (
     <div className="space-y-4">
@@ -29,7 +31,7 @@ async function Claim({ params }: PageProps<"/claim/[slug]">) {
         Sau khi xác minh, bạn có huy hiệu ✓, sửa được thông tin trang và trả lời review với nhãn “Phản hồi chính thức”. Bạn không thể
         xóa hay sửa review của người dùng.
       </p>
-      <ClaimForm slug={provider.slug} />
+      {own ? <OnePageNotice page={own} /> : <ClaimForm slug={provider.slug} />}
     </div>
   );
 }

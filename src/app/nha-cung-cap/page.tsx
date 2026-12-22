@@ -25,6 +25,7 @@ export default function ProviderHubPage() {
           <li>Tự giới thiệu dịch vụ, khu vực và cách liên hệ.</li>
           <li>Quản lý danh sách người kéo và giá mỗi giờ của từng người.</li>
           <li>Sau khi được xác minh: huy hiệu “Đã xác minh” và trả lời review với nhãn “Phản hồi chính thức”.</li>
+          <li>Mỗi tài khoản chỉ có 1 trang dịch vụ.</li>
           <li>Bạn không thể sửa hay xóa review của người chơi.</li>
         </ul>
       </section>
@@ -55,9 +56,12 @@ async function MyPages() {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Trang dịch vụ của bạn</h2>
-        <Link href={CREATE} className="btn">
-          Tạo trang dịch vụ
-        </Link>
+        {/* One page per account (createProviderPage). */}
+        {pages.length === 0 && (
+          <Link href={CREATE} className="btn">
+            Tạo trang dịch vụ
+          </Link>
+        )}
       </div>
       {pages.length === 0 ? (
         <p className="text-sm text-muted">Bạn chưa có trang dịch vụ nào.</p>

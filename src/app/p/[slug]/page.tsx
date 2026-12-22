@@ -30,7 +30,8 @@ export default function ProviderPage(props: PageProps<"/p/[slug]">) {
 }
 
 const SORTS: { key: ReviewSort; label: string }[] = [
-  { key: "newest", label: "Mới nhất" },
+  // Default tab: every review, newest first.
+  { key: "newest", label: "Tất cả" },
   { key: "helpful", label: "Hữu ích nhất" },
   { key: "lowest", label: "Điểm thấp nhất" },
 ];
@@ -104,21 +105,37 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
           </ul>
         )}
         <div className="flex gap-2 pt-2">
-          <Link href={`/write?provider=${provider.slug}`} className="btn">
-            Viết review
-          </Link>
+          {/* Owners and staff can't review their own page (checked again in createReview). */}
+          {!isMember && (
+            <Link href={`/write?provider=${provider.slug}`} className="btn">
+              Viết review
+            </Link>
+          )}
           {isMember && (
             <Link href={`/p/${provider.slug}/edit`} className="btn-ghost">
               Sửa thông tin
             </Link>
           )}
-          {provider.status === "unclaimed" && (
-            <Link href={`/claim/${provider.slug}`} className="btn-ghost">
-              Đây là doanh nghiệp của bạn?
-            </Link>
-          )}
         </div>
       </header>
+
+      {/* The owner's own description, right under the general info: what they offer, then their intro. */}
+      {(provider.servicesText || provider.description) && (
+        <section className="space-y-3 rounded-xl border border-line p-4">
+          {provider.servicesText && (
+            <div>
+              <h2 className="mb-1 font-semibold">Dịch vụ</h2>
+              <p className="whitespace-pre-line text-sm">{provider.servicesText}</p>
+            </div>
+          )}
+          {provider.description && (
+            <div>
+              <h2 className="mb-1 font-semibold">Giới thiệu</h2>
+              <p className="whitespace-pre-line text-sm">{provider.description}</p>
+            </div>
+          )}
+        </section>
+      )}
 
       <AiSummary
         pros={provider.aiPros}
@@ -157,13 +174,6 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
         </section>
       )}
 
-      {(provider.servicesText || provider.description) && (
-        <section className="rounded-xl border border-line p-4">
-          <h2 className="mb-1 font-semibold">Dịch vụ</h2>
-          <p className="whitespace-pre-line text-sm">{provider.servicesText ?? provider.description}</p>
-        </section>
-      )}
-
       {tags.length > 0 && (
         <section className="flex flex-wrap gap-2 text-sm">
           {tags.map((t) => (
@@ -175,31 +185,38 @@ async function ProviderContent({ params, searchParams }: PageProps<"/p/[slug]">)
       )}
 
       <section id="reviews" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">
-            Review
-            {boosterFilter && (
-              <>
-                {" "}
-                về {boosterFilter.name}{" "}
-                <Link href={listHref({ sort })} className="text-sm font-normal text-muted underline">
-                  (xem tất cả)
-                </Link>
-              </>
-            )}
-          </h2>
-          <nav className="flex gap-3 text-sm">
-            {SORTS.map((s) => (
+        <h2 className="font-semibold">
+          Review
+          {boosterFilter && (
+            <>
+              {" "}
+              về {boosterFilter.name}{" "}
+              <Link href={listHref({ sort })} className="text-sm font-normal text-muted underline">
+                (xem tất cả)
+              </Link>
+            </>
+          )}
+        </h2>
+        {/* Sort tabs: links, so each order has its own URL (?sort=…). The active one is underlined in brand green. */}
+        <nav aria-label="Sắp xếp review" className="flex gap-1 overflow-x-auto border-b border-line text-sm">
+          {SORTS.map((s) => {
+            const active = s.key === sort;
+            return (
               <Link
                 key={s.key}
                 href={listHref({ sort: s.key, booster: boosterFilter?.slug })}
-                className={s.key === sort ? "font-semibold underline" : "text-muted"}
+                aria-current={active ? "page" : undefined}
+                className={`-mb-px border-b-2 px-3 py-2 whitespace-nowrap transition-colors ${
+                  active
+                    ? "border-accent-ink font-semibold text-foreground"
+                    : "border-transparent text-muted hover:border-line hover:text-foreground"
+                }`}
               >
                 {s.label}
               </Link>
-            ))}
-          </nav>
-        </div>
+            );
+          })}
+        </nav>
         {reviews.length === 0 ? (
           <p className="text-muted">Chưa có review nào.</p>
         ) : (

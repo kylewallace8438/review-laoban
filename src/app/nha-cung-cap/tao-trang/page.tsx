@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { OnePageNotice } from "@/components/one-page-notice";
+import { otherManagedProvider } from "@/lib/providers";
 import { requireUser } from "@/lib/session";
 import { CreateProviderForm } from "./create-provider-form";
 
@@ -17,6 +19,8 @@ export default function CreateProviderPage() {
 }
 
 async function SignedInForm() {
-  await requireUser("/nha-cung-cap/tao-trang");
+  const user = await requireUser("/nha-cung-cap/tao-trang");
+  const own = await otherManagedProvider(user.id);
+  if (own) return <OnePageNotice page={own} />;
   return <CreateProviderForm />;
 }

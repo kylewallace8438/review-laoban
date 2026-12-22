@@ -58,7 +58,18 @@ test("a carry business creates its own page and manages it while it waits for ve
   await page.goto("/nha-cung-cap");
   await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("Chờ xác minh");
 
-  // The same name can't be used twice; the error links to the existing page.
+  // One page per account: no create button, and the create page links back to their page instead of a form.
+  await expect(page.getByRole("link", { name: "Tạo trang dịch vụ" })).toHaveCount(0);
+  await page.goto("/nha-cung-cap/tao-trang");
+  await expect(page.getByText("Mỗi tài khoản chỉ có 1 trang dịch vụ.")).toBeVisible();
+  await expect(page.getByRole("link", { name: `Xem trang “${name}”` })).toBeVisible();
+
+  // Another account can't reuse the name either; the error links to the existing page.
+  await page.context().clearCookies();
+  await asNewVisitor(page);
+  const other = uniqueEmail("other-owner");
+  await signUp(page, { name: "Chủ Team Khác", email: other, password });
+  await page.goto(await linkFromLatestEmail(other, "Xác nhận email"));
   await page.goto("/nha-cung-cap/tao-trang");
   const again = page.locator("form").filter({ has: page.getByPlaceholder("Ví dụ: Team Kéo Đập Zero") });
   await again.getByPlaceholder("Ví dụ: Team Kéo Đập Zero").fill(name);

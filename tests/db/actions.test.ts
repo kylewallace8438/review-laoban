@@ -131,6 +131,26 @@ describe("createReview", () => {
     expect(await db.select().from(schema.posts)).toHaveLength(0);
   });
 
+  it("stops an owner from reviewing their own page by typing its name instead of picking it", async () => {
+    const owner = signInAs(await createUser());
+    const p = await createProvider({ name: "Team Kéo Zero", slug: "team-keo-zero", status: "pending", createdBy: owner.id });
+    await db.insert(schema.providerMembers).values({ providerId: p.id, userId: owner.id });
+
+    const result = await actions.createReview({}, form({ ...reviewFields, newProviderName: "team keo zero" }));
+    expect(result.error).toMatch(/chính mình/);
+    expect(await db.select().from(schema.providers)).toHaveLength(1);
+    expect(await db.select().from(schema.posts)).toHaveLength(0);
+  });
+
+  it("still lets someone else start a page with the same name as another owner's", async () => {
+    const owner = await createUser();
+    const p = await createProvider({ name: "Team Kéo Zero", slug: "team-keo-zero", status: "pending" });
+    await db.insert(schema.providerMembers).values({ providerId: p.id, userId: owner.id });
+    signInAs(await createUser());
+
+    expect(await redirectOf(actions.createReview({}, form({ ...reviewFields, newProviderName: "Team Kéo Zero" })))).toMatch(/^\/p\//);
+  });
+
   it("rejects a too-short title", async () => {
     signInAs(await createUser());
     const result = await actions.createReview({}, form({ ...reviewFields, title: "Hi", newProviderName: "X Y" }));
@@ -266,6 +286,75 @@ describe("claiming a provider page", () => {
     [after] = await db.select().from(schema.providers).where(eq(schema.providers.id, p.id));
     expect(after.servicesText).toBe("Cắt tóc");
     expect(after.areas).toEqual(["Hà Nội", "Hải Phòng"]);
+  });
+});
+
+describe("one provider page per account", () => {
+  const pageFields = (name: string) => ({ name, contactPlatform: "Zalo", contactValue: "0900000000" });
+
+  async function addClaim(providerId: number, userId: number) {
+    const [claim] = await db
+      .insert(schema.claimRequests)
+      .values({ providerId, userId, method: "email", evidence: "x@y.vn" })
+      .returning();
+    return claim;
+  }
+
+  it("creates the first page and refuses a second", async () => {
+    const me = signInAs(await createUser());
+    expect(await redirectOf(actions.createProviderPage({}, form(pageFields("Team Kéo Một"))))).toBe("/p/team-keo-mot?created=1");
+
+    const result = await actions.createProviderPage({}, form(pageFields("Team Kéo Hai")));
+    expect(result.error).toMatch(/chỉ có 1 trang/);
+    expect(await db.select().from(schema.providers)).toHaveLength(1);
+    expect(await db.select().from(schema.providerMembers)).toEqual([expect.objectContaining({ userId: me.id })]);
+  });
+
+  it("a page merged into another no longer counts", async () => {
+    const me = signInAs(await createUser());
+    const main = await createProvider();
+    const dup = await createProvider({ mergedIntoId: main.id });
+    await db.insert(schema.providerMembers).values({ providerId: dup.id, userId: me.id });
+
+    expect(await redirectOf(actions.createProviderPage({}, form(pageFields("Team Kéo Mới"))))).toMatch(/created=1/);
+  });
+
+  it("refuses to claim a page when the account already has one", async () => {
+    const me = signInAs(await createUser());
+    const mine = await createProvider({ status: "pending" });
+    await db.insert(schema.providerMembers).values({ providerId: mine.id, userId: me.id });
+    await createProvider({ slug: "tiem-khac" });
+
+    const result = await actions.submitClaim({}, form({ slug: "tiem-khac", method: "email", evidence: "x@y.vn" }));
+    expect(result.error).toMatch(/chỉ có 1 trang/);
+    expect(await db.select().from(schema.claimRequests)).toHaveLength(0);
+  });
+
+  it("still lets an owner ask again to verify their own page", async () => {
+    const me = signInAs(await createUser());
+    const mine = await createProvider({ slug: "cua-toi", status: "unclaimed" });
+    await db.insert(schema.providerMembers).values({ providerId: mine.id, userId: me.id });
+
+    expect(await redirectOf(actions.submitClaim({}, form({ slug: "cua-toi", method: "email", evidence: "x@y.vn" })))).toBe(
+      "/p/cua-toi?claimed=1",
+    );
+  });
+
+  it("approving a claim rejects it instead when the claimant got another page meanwhile", async () => {
+    const claimant = await createUser();
+    const claimed = await createProvider({ status: "pending" });
+    const claim = await addClaim(claimed.id, claimant.id);
+    const created = await createProvider({ status: "pending" });
+    await db.insert(schema.providerMembers).values({ providerId: created.id, userId: claimant.id });
+
+    signInAs(await createUser({ role: "admin" }));
+    await actions.reviewClaim(form({ claimId: claim.id, decision: "approve" }));
+
+    const [c] = await db.select().from(schema.claimRequests);
+    expect(c).toMatchObject({ status: "rejected", note: expect.stringMatching(/1 trang/) });
+    const [after] = await db.select().from(schema.providers).where(eq(schema.providers.id, claimed.id));
+    expect(after.status).toBe("unclaimed");
+    expect(await db.select().from(schema.providerMembers)).toHaveLength(1);
   });
 });
 

@@ -69,7 +69,7 @@ export function EmailSignInForm({ next }: { next: string }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <input name="email" type="email" required autoComplete="email" placeholder="Email" className="input" />
+      <input name="email" type="email" required autoComplete="username" placeholder="Email" className="input" />
       <input name="password" type="password" required autoComplete="current-password" placeholder="Mật khẩu" className="input" />
       <Turnstile />
       {s.error && <Notice tone="error">{s.error}</Notice>}
@@ -135,7 +135,7 @@ export function EmailSignUpForm({ next }: { next: string }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <input name="name" required maxLength={60} autoComplete="name" placeholder="Tên hiển thị" className="input" />
-      <input name="email" type="email" required autoComplete="email" placeholder="Email" className="input" />
+      <input name="email" type="email" required autoComplete="username" placeholder="Email" className="input" />
       <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="Mật khẩu (ít nhất 8 ký tự)" className="input" />
       <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Nhập lại mật khẩu" className="input" />
       <Turnstile />
